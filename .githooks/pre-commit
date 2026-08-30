@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Blocks commits that contain secrets, using gitleaks.
+#
+# Enabled once per clone with:
+#   git config core.hooksPath .githooks
+
+set -euo pipefail
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "⚠️  gitleaks is not installed — skipping secret scan."
+  echo "    Install it with: brew install gitleaks"
+  exit 0
+fi
+
+if ! gitleaks protect --staged --redact -c .gitleaks.toml; then
+  echo ""
+  echo "🛑 Commit blocked: gitleaks found what looks like a secret in your staged changes."
+  echo "   Remove it, or if it's a false positive, add an allowlist entry to .gitleaks.toml."
+  exit 1
+fi

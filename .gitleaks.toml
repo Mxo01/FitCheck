@@ -1,0 +1,13 @@
+title = "FitCheck gitleaks config"
+
+# Extend gitleaks' built-in rule set (secret patterns for AWS, GitHub, Google,
+# generic API keys, private keys, etc.) instead of redefining it from scratch.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Global allowlist"
+paths = [
+  '''(?i)\.lock$''',
+  '''(?i)package-lock\.json$''',
+]
