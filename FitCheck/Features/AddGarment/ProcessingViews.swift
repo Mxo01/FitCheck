@@ -1,0 +1,403 @@
+import SwiftUI
+
+/// Vision is isolating the garment. The step list is real progress: each tick
+/// corresponds to a stage that actually completed.
+struct ProcessingView: View {
+    let onCancel: () -> Void
+
+    @Environment(AppState.self) private var app
+
+    private let steps = [
+        "Garment isolated",
+        "Background removed",
+        "Detecting category & colours",
+        "Saving to closet",
+    ]
+
+    private var percent: Int { Int(Double(app.processingStep) / 4 * 100) }
+
+    var body: some View {
+        ZStack {
+            Color(hex: 0x0A0A0C).ignoresSafeArea()
+
+            VStack(spacing: 0) {
+                CaptureChrome(
+                    title: "New Item",
+                    onCancel: onCancel,
+                    cancelTint: .white.opacity(0.6)
+                )
+
+                ShimmerPanel()
+                    .frame(maxHeight: .infinity)
+
+                panel
+                    .padding(.horizontal, 16)
+                    .padding(.top, 20)
+                    .padding(.bottom, 40)
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private var panel: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 11) {
+                ProgressView()
+                    .controlSize(.small)
+                    .tint(.white)
+                Text("Processing photo")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(.white)
+                Spacer()
+                Text("\(percent)%")
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundStyle(.white.opacity(0.45))
+            }
+
+            // Progress track
+            GeometryReader { proxy in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.white.opacity(0.14))
+                    Capsule()
+                        .fill(.white)
+                        .frame(width: proxy.size.width * Double(app.processingStep) / 4)
+                }
+            }
+            .frame(height: 4)
+            .padding(.top, 14)
+            .animation(.easeOut(duration: 0.4), value: app.processingStep)
+
+            VStack(alignment: .leading, spacing: 11) {
+                ForEach(Array(steps.enumerated()), id: \.offset) { index, label in
+                    HStack(spacing: 9) {
+                        if index < app.processingStep {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.system(size: 16))
+                                .foregroundStyle(.white, Theme.green)
+                        } else {
+                            Circle()
+                                .strokeBorder(.white.opacity(0.3), lineWidth: 2)
+                                .frame(width: 17, height: 17)
+                        }
+
+                        Text(label)
+                            .font(.system(size: 14.5))
+                            .foregroundStyle(
+                                index < app.processingStep ? .white.opacity(0.85)
+                                    : (index == app.processingStep ? .white : .white.opacity(0.4))
+                            )
+                    }
+                }
+            }
+            .padding(.top, 16)
+
+            Rectangle()
+                .fill(.white.opacity(0.12))
+                .frame(height: 0.5)
+                .padding(.top, 16)
+
+            HStack(spacing: 7) {
+                Image(systemName: "lock.shield")
+                    .font(.system(size: 12))
+                Text("Vision runs on device. Photo never uploaded.")
+                    .font(.system(size: 12.5))
+            }
+            .foregroundStyle(.white.opacity(0.45))
+            .padding(.top, 14)
+        }
+        .padding(20)
+        .glassEffect(.regular, in: .rect(cornerRadius: 26))
+    }
+}
+
+/// The animated placeholder behind the processing panel.
+struct ShimmerPanel: View {
+    @State private var offset: CGFloat = -1
+
+    var body: some View {
+        ZStack {
+            Color(hex: 0x17171B)
+            HatchPattern(color: .white.opacity(0.05), spacing: 8)
+                .opacity(0.5)
+
+            GeometryReader { proxy in
+                LinearGradient(
+                    colors: [.clear, .white.opacity(0.14), .clear],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+                .frame(width: proxy.size.width)
+                .offset(x: offset * proxy.size.width)
+            }
+
+            RoundedRectangle(cornerRadius: 20)
+                .strokeBorder(.white.opacity(0.22), lineWidth: 1.5)
+                .padding(.horizontal, 36)
+                .padding(.vertical, 52)
+        }
+        .clipped()
+        .onAppear {
+            withAnimation(.linear(duration: 1.6).repeatForever(autoreverses: false)) {
+                offset = 1
+            }
+        }
+    }
+}
+
+// MARK: - Review
+
+/// What Vision detected, offered for correction before saving.
+struct ReviewView: View {
+    let candidate: GarmentCandidate
+    let onRetake: () -> Void
+    let onConfirm: (GarmentCandidate) -> Void
+    let onDiscard: () -> Void
+
+    @Environment(\.theme) private var theme
+    @State private var edited: GarmentCandidate
+
+    init(
+        candidate: GarmentCandidate,
+        onRetake: @escaping () -> Void,
+        onConfirm: @escaping (GarmentCandidate) -> Void,
+        onDiscard: @escaping () -> Void
+    ) {
+        self.candidate = candidate
+        self.onRetake = onRetake
+        self.onConfirm = onConfirm
+        self.onDiscard = onDiscard
+        _edited = State(initialValue: candidate)
+    }
+
+    var body: some View {
+        ZStack {
+            theme.background.ignoresSafeArea()
+
+            VStack(spacing: 0) {
+                HStack {
+                    Button("Retake", action: onRetake)
+                        .font(.system(size: 17))
+                        .foregroundStyle(Theme.blue)
+                        .buttonStyle(.plain)
+                    Spacer()
+                    Text("New Item")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(theme.foreground)
+                    Spacer()
+                    Text("Save")
+                        .font(.system(size: 17))
+                        .foregroundStyle(theme.foregroundTertiary)
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 8)
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        preview
+                            .padding(.horizontal, 20)
+                            .padding(.top, 12)
+
+                        SectionCaption(text: "Detected on device")
+                            .padding(.top, 20)
+
+                        InsetCard {
+                            InsetRow(title: "Name") {
+                                TextField("Name", text: $edited.name)
+                                    .multilineTextAlignment(.trailing)
+                                    .font(.system(size: 17))
+                                    .foregroundStyle(theme.foregroundSecondary)
+                            }
+                            InsetRow(title: "Category") {
+                                Picker("", selection: $edited.category) {
+                                    ForEach(ClothingCategory.allCases) { category in
+                                        Text(category.label).tag(category)
+                                    }
+                                }
+                                .tint(theme.foregroundSecondary)
+                            }
+                            InsetRow(title: "Warmth", showsDivider: false) {
+                                Picker("", selection: $edited.warmth) {
+                                    ForEach(Warmth.allCases) { warmth in
+                                        Text(warmth.label).tag(warmth)
+                                    }
+                                }
+                                .tint(theme.foregroundSecondary)
+                            }
+                        }
+                        .padding(.horizontal, 20)
+
+                        SectionFootnote(text: "Guesses from the photo. Correct them before saving.")
+                    }
+                    .padding(.bottom, 24)
+                }
+                .scrollIndicators(.hidden)
+
+                VStack(spacing: 10) {
+                    AccentButton(title: "Add to Closet", systemImage: "checkmark") {
+                        onConfirm(edited)
+                    }
+                    GlassButton(title: "Discard", action: onDiscard)
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 40)
+            }
+        }
+    }
+
+    private var preview: some View {
+        ZStack {
+            theme.stage
+
+            if let image = edited.cutout ?? edited.original {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFit()
+                    .padding(24)
+                    .shadow(color: .black.opacity(0.1), radius: 12, y: 10)
+            }
+
+            if edited.cutout != nil {
+                VStack {
+                    HStack {
+                        HStack(spacing: 6) {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 11, weight: .bold))
+                            Text("Background removed")
+                                .font(.system(size: 12, weight: .semibold))
+                        }
+                        .foregroundStyle(Theme.greenDeep)
+                        .padding(.horizontal, 11)
+                        .frame(height: 28)
+                        .background(Theme.green.opacity(0.14), in: .capsule)
+                        Spacer()
+                    }
+                    Spacer()
+                }
+                .padding(14)
+            }
+        }
+        .frame(height: 232)
+        .clipShape(.rect(cornerRadius: 26))
+        .overlay {
+            RoundedRectangle(cornerRadius: 26)
+                .strokeBorder(theme.cardBorder, lineWidth: 0.5)
+        }
+    }
+}
+
+// MARK: - Capture error
+
+/// Vision found no foreground instance. The copy is explicit that nothing was
+/// lost and offers the original photo as a fallback.
+struct CaptureErrorView: View {
+    let code: String
+    let onRetake: () -> Void
+    let onKeepOriginal: () -> Void
+    let onCancel: () -> Void
+
+    var body: some View {
+        ZStack {
+            Color(hex: 0x0A0A0C).ignoresSafeArea()
+
+            VStack(spacing: 0) {
+                CaptureChrome(title: "New Item", onCancel: onCancel)
+
+                ZStack {
+                    Color(hex: 0x17171B)
+                    HatchPattern(color: .white.opacity(0.05), spacing: 8)
+                        .opacity(0.35)
+                    RoundedRectangle(cornerRadius: 20)
+                        .strokeBorder(Theme.red.opacity(0.5), lineWidth: 1.5)
+                        .padding(.horizontal, 36)
+                        .padding(.vertical, 52)
+                }
+                .frame(maxHeight: .infinity)
+                .clipped()
+
+                panel
+                    .padding(.horizontal, 16)
+                    .padding(.top, 20)
+                    .padding(.bottom, 40)
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    private var panel: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: "exclamationmark.circle")
+                    .font(.system(size: 22, weight: .light))
+                    .foregroundStyle(Color(hex: 0xFF453A))
+                    .frame(width: 44, height: 44)
+                    .background(Theme.red.opacity(0.16), in: .circle)
+
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("Couldn't isolate the garment")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(.white)
+                    Text("The subject blends into the background. Your photo is still here. Nothing was saved.")
+                        .font(.system(size: 14))
+                        .lineSpacing(2)
+                        .foregroundStyle(.white.opacity(0.6))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach([
+                    "Use a plain, contrasting surface",
+                    "Fit the whole garment inside the frame",
+                    "Avoid strong shadows and folds",
+                ], id: \.self) { tip in
+                    Text("· \(tip)")
+                        .font(.system(size: 13.5))
+                        .foregroundStyle(.white.opacity(0.7))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .background(.white.opacity(0.07), in: .rect(cornerRadius: 16))
+            .padding(.top, 16)
+
+            VStack(spacing: 9) {
+                Button(action: onRetake) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "arrow.clockwise")
+                        Text("Retake Photo")
+                    }
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Color(hex: 0x0B0B0F))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: Theme.controlHeight)
+                    .background(.white, in: .rect(cornerRadius: Theme.Radius.button))
+                }
+                .buttonStyle(.plain)
+
+                Button(action: onKeepOriginal) {
+                    Text("Keep original photo")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: Theme.controlHeight)
+                        .contentShape(.rect(cornerRadius: Theme.Radius.button))
+                }
+                // Same reason as `GlassButton`: `.buttonStyle(.glass)` sizes
+                // itself and this one came out taller than the white button
+                // above it.
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: .rect(cornerRadius: Theme.Radius.button))
+            }
+            .padding(.top, 18)
+
+            Text("ERROR · \(code.uppercased())")
+                .font(.system(size: 10.5, design: .monospaced))
+                .tracking(0.6)
+                .foregroundStyle(.white.opacity(0.28))
+                .frame(maxWidth: .infinity)
+                .padding(.top, 14)
+        }
+        .padding(20)
+        .glassEffect(.regular, in: .rect(cornerRadius: 26))
+    }
+}

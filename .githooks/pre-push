@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Blocks direct pushes to main — it is PR-only.
+#
+# Enabled once per clone with:
+#   git config core.hooksPath .githooks
+#
+# This is a local guardrail, not a real branch protection: server-side rules
+# need GitHub Pro on a private repo. It can be stepped over with --no-verify,
+# which is the point — it is there to catch the reflex, not to fight you.
+
+set -euo pipefail
+
+protected="refs/heads/main"
+
+while read -r _local_ref _local_sha remote_ref _remote_sha; do
+  if [[ "$remote_ref" == "$protected" ]]; then
+    echo ""
+    echo "🛑 Push blocked: main is PR-only."
+    echo "   Push your branch and open a pull request instead:"
+    echo "     git switch -c feat/<name> && git push -u origin HEAD"
+    exit 1
+  fi
+done
+
+exit 0

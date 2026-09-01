@@ -17,9 +17,10 @@ The app harnesses the power of on-device APIs and **Apple Intelligence** directl
 
 ### 📱 App Structure
 
-1. **Home:** The daily control center. Shows the current weather, the recommended outfit of the day as a collage, and quick actions (`Worn Today`, `Regenerate`, `Save to Favorites`).
-2. **Wardrobe:** Your digital closet split into two sections: a grid of your items (with details and filters) and a gallery of saved outfits.
-3. **Settings:** Customize themes (Light/Dark), morning reminder notifications, and AI settings (e.g. cold sensitivity).
+1. **Fit Check:** The daily control center. Shows the current weather, the recommended outfit of the day as a collage, and quick actions (`Worn Today`, `Regenerate`, `Save to Favorites`).
+2. **Closet:** Your garments as a grid or a list, with category filters and details. Press and hold one to start selecting, drag on to pick more.
+3. **Outfits:** The looks you saved. Swipe a card left to delete it.
+4. **Settings:** Customize themes (Light/Dark), morning reminder notifications, and AI settings (e.g. cold sensitivity).
 
 ---
 
@@ -29,7 +30,7 @@ The app harnesses the power of on-device APIs and **Apple Intelligence** directl
 * **Language & UI:** Swift / SwiftUI
 * **AI & Machine Learning:** Apple Intelligence (On-Device) / Vision Framework
 * **Data Storage:** SwiftData (Local)
-* **Weather Data:** WeatherKit
+* **Weather Data:** Open-Meteo (rounded coordinates, no account)
 
 ---
 
