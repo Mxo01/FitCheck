@@ -1,0 +1,388 @@
+{
+  "garments": [
+    {
+      "asset": "demo-white-tee",
+      "name": "Relaxed Cotton T-Shirt",
+      "category": "Tops",
+      "warmth": "Light",
+      "colours": "White",
+      "wornCount": 12,
+      "lastWornDaysAgo": 3
+    },
+    {
+      "asset": "demo-cotton-tee",
+      "name": "Crew Neck T-Shirt",
+      "category": "Tops",
+      "warmth": "Light",
+      "colours": "White",
+      "wornCount": 23,
+      "lastWornDaysAgo": 2
+    },
+    {
+      "asset": "demo-knit-sweater",
+      "name": "Merino Crew Sweater",
+      "category": "Tops",
+      "warmth": "Warm",
+      "colours": "Rust",
+      "wornCount": 7,
+      "lastWornDaysAgo": 9
+    },
+    {
+      "asset": "demo-hoodie",
+      "name": "Heavyweight Hoodie",
+      "category": "Tops",
+      "warmth": "Mid layer",
+      "colours": "Black",
+      "wornCount": 15,
+      "lastWornDaysAgo": 5
+    },
+    {
+      "asset": "demo-blue-jeans",
+      "name": "Slim Fit Jeans",
+      "category": "Bottoms",
+      "warmth": "All season",
+      "colours": "Indigo",
+      "wornCount": 18,
+      "lastWornDaysAgo": 4
+    },
+    {
+      "asset": "demo-black-jeans",
+      "name": "Straight Fit Jeans",
+      "category": "Bottoms",
+      "warmth": "All season",
+      "colours": "Washed black",
+      "wornCount": 9,
+      "lastWornDaysAgo": 6
+    },
+    {
+      "asset": "demo-relaxed-jeans",
+      "name": "Relaxed Jeans",
+      "category": "Bottoms",
+      "warmth": "All season",
+      "colours": "Black",
+      "wornCount": 4,
+      "lastWornDaysAgo": 12
+    },
+    {
+      "asset": "demo-grey-trousers",
+      "name": "Pleated Trousers",
+      "category": "Bottoms",
+      "warmth": "All season",
+      "colours": "Grey",
+      "wornCount": 6,
+      "lastWornDaysAgo": 8
+    },
+    {
+      "asset": "demo-court-sneakers",
+      "name": "Court Sneakers",
+      "category": "Shoes",
+      "warmth": "All season",
+      "colours": "Ice blue",
+      "wornCount": 15,
+      "lastWornDaysAgo": 5
+    },
+    {
+      "asset": "demo-running-sneakers",
+      "name": "Running Sneakers",
+      "category": "Shoes",
+      "warmth": "All season",
+      "colours": "White, Orange",
+      "wornCount": 31,
+      "lastWornDaysAgo": 2
+    },
+    {
+      "asset": "demo-suede-trainers",
+      "name": "Suede Trainers",
+      "category": "Shoes",
+      "warmth": "All season",
+      "colours": "Grey",
+      "wornCount": 6,
+      "lastWornDaysAgo": 13
+    },
+    {
+      "asset": "demo-leather-brogues",
+      "name": "Leather Brogues",
+      "category": "Shoes",
+      "warmth": "All season",
+      "colours": "Burgundy",
+      "wornCount": 3,
+      "lastWornDaysAgo": 22
+    },
+    {
+      "asset": "demo-leather-jacket",
+      "name": "Leather Biker Jacket",
+      "category": "Outerwear",
+      "warmth": "Mid layer",
+      "colours": "Black",
+      "wornCount": 8,
+      "lastWornDaysAgo": 7
+    },
+    {
+      "asset": "demo-field-jacket",
+      "name": "Cotton Field Jacket",
+      "category": "Outerwear",
+      "warmth": "Mid layer",
+      "colours": "Olive",
+      "wornCount": 4,
+      "lastWornDaysAgo": 19
+    },
+    {
+      "asset": "demo-denim-jacket",
+      "name": "Denim Jacket",
+      "category": "Outerwear",
+      "warmth": "Mid layer",
+      "colours": "Washed blue",
+      "wornCount": 11,
+      "lastWornDaysAgo": 6
+    },
+    {
+      "asset": "demo-blazer",
+      "name": "Linen Blazer",
+      "category": "Outerwear",
+      "warmth": "Light",
+      "colours": "Off-white",
+      "wornCount": 2,
+      "lastWornDaysAgo": 30
+    },
+    {
+      "asset": "demo-beanie",
+      "name": "Cable Knit Beanie",
+      "category": "Hats",
+      "warmth": "Warm",
+      "colours": "Mustard",
+      "wornCount": 9,
+      "lastWornDaysAgo": 11
+    },
+    {
+      "asset": "demo-cap",
+      "name": "Cotton Cap",
+      "category": "Hats",
+      "warmth": "Light",
+      "colours": "Yellow",
+      "wornCount": 5,
+      "lastWornDaysAgo": 16
+    },
+    {
+      "asset": "demo-bucket-hat",
+      "name": "Bucket Hat",
+      "category": "Hats",
+      "warmth": "Light",
+      "colours": "Sand",
+      "wornCount": 2,
+      "lastWornDaysAgo": 40
+    },
+    {
+      "asset": "demo-silk-scarf",
+      "name": "Silk Scarf",
+      "category": "Scarves",
+      "warmth": "Light",
+      "colours": "Lilac",
+      "wornCount": 3,
+      "lastWornDaysAgo": 24
+    },
+    {
+      "asset": "demo-wool-scarf",
+      "name": "Striped Wool Scarf",
+      "category": "Scarves",
+      "warmth": "Warm",
+      "colours": "Red, Black",
+      "wornCount": 14,
+      "lastWornDaysAgo": 8
+    },
+    {
+      "asset": "demo-fringed-scarf",
+      "name": "Fringed Scarf",
+      "category": "Scarves",
+      "warmth": "Warm",
+      "colours": "Burgundy",
+      "wornCount": 6,
+      "lastWornDaysAgo": 15
+    },
+    {
+      "asset": "demo-blanket-scarf",
+      "name": "Blanket Scarf",
+      "category": "Scarves",
+      "warmth": "Heavy",
+      "colours": "Red, Navy",
+      "wornCount": 4,
+      "lastWornDaysAgo": 21
+    },
+    {
+      "asset": "demo-wayfarers",
+      "name": "Wayfarer Sunglasses",
+      "category": "Glasses",
+      "warmth": "Light",
+      "colours": "Black",
+      "wornCount": 21,
+      "lastWornDaysAgo": 3
+    },
+    {
+      "asset": "demo-round-glasses",
+      "name": "Round Sunglasses",
+      "category": "Glasses",
+      "warmth": "Light",
+      "colours": "Tortoise",
+      "wornCount": 7,
+      "lastWornDaysAgo": 14
+    },
+    {
+      "asset": "demo-sport-glasses",
+      "name": "Sport Sunglasses",
+      "category": "Glasses",
+      "warmth": "Light",
+      "colours": "Black",
+      "wornCount": 12,
+      "lastWornDaysAgo": 9
+    },
+    {
+      "asset": "demo-brown-glasses",
+      "name": "Brown Lens Sunglasses",
+      "category": "Glasses",
+      "warmth": "Light",
+      "colours": "Brown",
+      "wornCount": 5,
+      "lastWornDaysAgo": 18
+    },
+    {
+      "asset": "demo-drop-earrings",
+      "name": "Drop Earrings",
+      "category": "Jewellery",
+      "warmth": "Light",
+      "colours": "Gold, Blue",
+      "wornCount": 6,
+      "lastWornDaysAgo": 12
+    },
+    {
+      "asset": "demo-silver-rings",
+      "name": "Stacking Rings",
+      "category": "Jewellery",
+      "warmth": "Light",
+      "colours": "Silver",
+      "wornCount": 18,
+      "lastWornDaysAgo": 4
+    },
+    {
+      "asset": "demo-pearl-necklace",
+      "name": "Pearl Necklace",
+      "category": "Jewellery",
+      "warmth": "Light",
+      "colours": "Pearl",
+      "wornCount": 3,
+      "lastWornDaysAgo": 26
+    },
+    {
+      "asset": "demo-bead-necklace",
+      "name": "Beaded Necklace",
+      "category": "Jewellery",
+      "warmth": "Light",
+      "colours": "Coral",
+      "wornCount": 4,
+      "lastWornDaysAgo": 17
+    },
+    {
+      "asset": "demo-leather-belt",
+      "name": "Leather Belt",
+      "category": "Belts",
+      "warmth": "All season",
+      "colours": "Dark brown",
+      "wornCount": 19,
+      "lastWornDaysAgo": 3
+    },
+    {
+      "asset": "demo-woven-belt",
+      "name": "Woven Belt",
+      "category": "Belts",
+      "warmth": "All season",
+      "colours": "Brown",
+      "wornCount": 8,
+      "lastWornDaysAgo": 10
+    },
+    {
+      "asset": "demo-suede-belt",
+      "name": "Suede Belt",
+      "category": "Belts",
+      "warmth": "All season",
+      "colours": "Tan",
+      "wornCount": 5,
+      "lastWornDaysAgo": 20
+    },
+    {
+      "asset": "demo-navy-belt",
+      "name": "Navy Belt",
+      "category": "Belts",
+      "warmth": "All season",
+      "colours": "Navy",
+      "wornCount": 7,
+      "lastWornDaysAgo": 13
+    },
+    {
+      "asset": "demo-ribbed-socks",
+      "name": "Ribbed Socks",
+      "category": "Socks",
+      "warmth": "Warm",
+      "colours": "Mustard",
+      "wornCount": 11,
+      "lastWornDaysAgo": 5
+    },
+    {
+      "asset": "demo-patterned-socks",
+      "name": "Patterned Socks",
+      "category": "Socks",
+      "warmth": "Warm",
+      "colours": "Fair Isle",
+      "wornCount": 6,
+      "lastWornDaysAgo": 12
+    },
+    {
+      "asset": "demo-striped-socks",
+      "name": "Striped Socks",
+      "category": "Socks",
+      "warmth": "All season",
+      "colours": "Multicolour",
+      "wornCount": 9,
+      "lastWornDaysAgo": 7
+    },
+    {
+      "asset": "demo-wool-socks",
+      "name": "Wool Socks",
+      "category": "Socks",
+      "warmth": "Warm",
+      "colours": "Grey",
+      "wornCount": 13,
+      "lastWornDaysAgo": 6
+    }
+  ],
+  "outfits": [
+    {
+      "name": "Office Monday",
+      "garments": [
+        "Crew Neck T-Shirt",
+        "Pleated Trousers",
+        "Leather Brogues",
+        "Leather Belt"
+      ],
+      "weather": "16°C overcast"
+    },
+    {
+      "name": "Cold Commute",
+      "garments": [
+        "Merino Crew Sweater",
+        "Slim Fit Jeans",
+        "Suede Trainers",
+        "Leather Biker Jacket",
+        "Striped Wool Scarf"
+      ],
+      "weather": "8°C clear"
+    },
+    {
+      "name": "Saturday Errands",
+      "garments": [
+        "Heavyweight Hoodie",
+        "Relaxed Jeans",
+        "Court Sneakers",
+        "Cotton Cap"
+      ],
+      "weather": "19°C clear"
+    }
+  ]
+}

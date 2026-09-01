@@ -13,7 +13,15 @@ settings:
     IPHONEOS_DEPLOYMENT_TARGET: "26.0"
     TARGETED_DEVICE_FAMILY: "1"
     CODE_SIGN_STYLE: Automatic
-    DEVELOPMENT_TEAM: ""
+    # Read from the environment when the project is generated, so an Apple
+    # Team ID never lands in a tracked file:
+    #
+    #     export FITCHECK_TEAM_ID=XXXXXXXXXX && xcodegen generate
+    #
+    # Left unset it resolves to nothing, which is all a simulator build needs
+    # — those sign locally and never look at a team. A device build without it
+    # stops at "requires a development team".
+    DEVELOPMENT_TEAM: ${FITCHECK_TEAM_ID}
 
 targets:
   FitCheck:
@@ -22,17 +30,17 @@ targets:
     deploymentTarget: "26.0"
     sources:
       - path: FitCheck
-    entitlements:
-      path: FitCheck/FitCheck.entitlements
-      properties:
-        com.apple.developer.weatherkit: true
+      # A folder reference, not a group: the loader asks for
+      # `Mocks/Garments/<asset>.png` by subdirectory, which only works if the
+      # structure survives into the bundle. Read solely under `-seedDemo`.
+      - path: Mocks
+        type: folder
     info:
       path: FitCheck/Info.plist
       properties:
+        CFBundleDisplayName: Fit Check
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
-          - UIInterfaceOrientationPortrait
-        UISupportedInterfaceOrientations~ipad:
           - UIInterfaceOrientationPortrait
         NSCameraUsageDescription: "Fit Check uses the camera to take photos of your clothing items."
         NSPhotoLibraryUsageDescription: "Fit Check accesses your photo library to import pictures of your clothing items."
@@ -42,7 +50,6 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.mxo01.FitCheck
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
-        DEVELOPMENT_ASSET_PATHS: "\"FitCheck/Preview Content\""
         ENABLE_PREVIEWS: true
 
   FitCheckTests:

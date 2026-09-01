@@ -1,0 +1,126 @@
+import Foundation
+import SwiftData
+
+/// The wardrobe used for screenshots and renders, seeded with `-seedDemo`.
+///
+/// The garments themselves live in `Mocks/`, not in this file: a catalogue is
+/// content, and thirty-nine entries written out in Swift meant recompiling the
+/// app to change a colour name. This type only knows how to read that folder,
+/// and only does so when the launch argument asks for it.
+///
+/// The photographs come from Unsplash, whose licence allows free use including
+/// commercially — which is why they are there and a retailer's product shots
+/// are not: those would carry someone else's copyright into whatever the
+/// render is used for. Each one was cut out with
+/// `VNGenerateForegroundInstanceMaskRequest`, the same Vision request the
+/// add-garment flow runs, so the files are transparent exactly like a garment
+/// the user photographs.
+///
+/// Separate from `-seedCloset` on purpose. That one is the five-garment
+/// fixture the UI tests assert against down to the item count, and it must not
+/// move because the screenshots want a fuller closet.
+enum DemoCloset {
+
+    /// Where the folder reference lands inside the app bundle.
+    private static let folder = "Mocks"
+    private static let garmentsFolder = "Mocks/Garments"
+
+    /// The shape of `Mocks/closet.json`.
+    ///
+    /// `ClothingCategory` and `Warmth` are `Codable` over their own raw
+    /// values, so the file spells them the way the rest of the app does —
+    /// "Mid layer", not an index nobody can read.
+    private struct Catalogue: Decodable {
+        let garments: [Garment]
+        let outfits: [Look]
+
+        struct Garment: Decodable {
+            let asset: String
+            let name: String
+            let category: ClothingCategory
+            let warmth: Warmth
+            let colours: String
+            let wornCount: Int
+            /// Days since it was last worn. Absent reads as "Never".
+            let lastWornDaysAgo: Int?
+        }
+
+        /// Named for what it is rather than `Outfit`, which is the SwiftData
+        /// model this gets turned into.
+        struct Look: Decodable {
+            let name: String
+            /// Garments by name, so the file doesn't carry indices that break
+            /// the moment someone reorders the list.
+            let garments: [String]
+            let weather: String
+        }
+    }
+
+    static func seed(into context: ModelContext) {
+        guard let catalogue else { return }
+
+        var inserted: [String: ClothingItem] = [:]
+
+        for garment in catalogue.garments {
+            let item = ClothingItem(
+                name: garment.name,
+                category: garment.category,
+                warmth: garment.warmth,
+                colours: garment.colours,
+                imageData: cutout(named: garment.asset),
+                wornCount: garment.wornCount,
+                lastWornDate: garment.lastWornDaysAgo.flatMap {
+                    Calendar.current.date(byAdding: .day, value: -$0, to: .now)
+                }
+            )
+            context.insert(item)
+            inserted[garment.name] = item
+        }
+
+        for (index, look) in catalogue.outfits.enumerated() {
+            context.insert(
+                Outfit(
+                    name: look.name,
+                    createdAt: Calendar.current.date(
+                        byAdding: .day, value: -(index + 1), to: .now
+                    ) ?? .now,
+                    weatherSummary: look.weather,
+                    items: look.garments.compactMap { inserted[$0] }
+                )
+            )
+        }
+
+        try? context.save()
+    }
+
+    private static var catalogue: Catalogue? {
+        guard let url = Bundle.main.url(
+            forResource: "closet", withExtension: "json", subdirectory: folder
+        ) else {
+            assertionFailure("\(folder)/closet.json is missing from the bundle")
+            return nil
+        }
+
+        do {
+            return try JSONDecoder().decode(Catalogue.self, from: Data(contentsOf: url))
+        } catch {
+            // Loud in debug, silent in release: a malformed catalogue should
+            // stop whoever is editing it, not the person running the app.
+            assertionFailure("\(folder)/closet.json could not be read: \(error)")
+            return nil
+        }
+    }
+
+    /// The bundled PNG, stored on the item the same way a real cut-out is —
+    /// as bytes — so nothing downstream can tell a seeded garment from a
+    /// photographed one.
+    private static func cutout(named asset: String) -> Data? {
+        guard let url = Bundle.main.url(
+            forResource: asset, withExtension: "png", subdirectory: garmentsFolder
+        ) else {
+            assertionFailure("\(garmentsFolder)/\(asset).png is missing from the bundle")
+            return nil
+        }
+        return try? Data(contentsOf: url)
+    }
+}

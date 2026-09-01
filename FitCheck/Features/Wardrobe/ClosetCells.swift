@@ -1,0 +1,361 @@
+import SwiftUI
+import SwiftData
+
+/// Where the closet's cells are, in window coordinates.
+///
+/// The hold-and-drag recognizer reports its position in the window, so the
+/// frames are recorded there too: one space, no conversion, nothing to go
+/// stale when the grid scrolls under the finger.
+@MainActor
+@Observable
+final class CellFrames {
+    private var frames: [PersistentIdentifier: CGRect] = [:]
+
+    func record(_ id: PersistentIdentifier, _ frame: CGRect) { frames[id] = frame }
+
+    func item(at point: CGPoint) -> PersistentIdentifier? {
+        frames.first { $0.value.contains(point) }?.key
+    }
+}
+
+/// Press and hold to start selecting, then drag on to add more — as one UIKit
+/// recognizer on the grid rather than a SwiftUI gesture on every cell.
+///
+/// This is not a stylistic preference. A `LongPressGesture` attached to cells
+/// inside a `ScrollView` **stops the closet scrolling**: SwiftUI holds the
+/// touch while it works out whether the press will win, and a flick is over
+/// before that resolves. A `UILongPressGestureRecognizer` negotiates with the
+/// scroll view's own pan the way UIKit intends — the pan wins the moment the
+/// finger moves, the press wins if it doesn't — so both gestures work.
+///
+/// It also cancels the touch in the view it fires over, which is what stops
+/// the button underneath from delivering a tap on release and toggling off
+/// the garment the hold just selected.
+struct HoldAndDragSelect: UIGestureRecognizerRepresentable {
+    let onBegan: (CGPoint) -> Void
+    let onMoved: (CGPoint) -> Void
+    let onEnded: () -> Void
+
+    func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
+        let recognizer = UILongPressGestureRecognizer()
+        recognizer.minimumPressDuration = 0.45
+        // Generous, so a finger that shifts slightly while pressing still
+        // counts as a hold rather than a failed one.
+        recognizer.allowableMovement = 16
+        // Without this the buttons underneath win the touch outright and the
+        // press is never recognised — the hold just opened the detail sheet.
+        recognizer.delegate = context.coordinator
+        return recognizer
+    }
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator {
+        Coordinator()
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        /// Simultaneous with everything, including the scroll view's pan —
+        /// which is what keeps the closet scrolling.
+        ///
+        /// Excluding the cell buttons was tried and is worse: they win the
+        /// touch outright and the press is never recognised at all. Sharing
+        /// with them means the button also fires its tap on release, and a tap
+        /// in selection mode toggles — so the caller swallows that one tap.
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+        ) -> Bool {
+            true
+        }
+    }
+
+    func handleUIGestureRecognizerAction(
+        _ recognizer: UILongPressGestureRecognizer,
+        context: Context
+    ) {
+        let point = recognizer.location(in: nil)
+        switch recognizer.state {
+        case .began: onBegan(point)
+        case .changed: onMoved(point)
+        case .ended, .cancelled, .failed: onEnded()
+        default: break
+        }
+    }
+}
+
+/// Records a cell's frame for the recognizer to hit-test against.
+private struct SelectableCell: ViewModifier {
+    let id: PersistentIdentifier
+    let onTap: () -> Void
+
+    @Environment(CellFrames.self) private var cellFrames
+
+    func body(content: Content) -> some View {
+        Button(action: onTap) { content }
+            .buttonStyle(.plain)
+            .onGeometryChange(for: CGRect.self) { proxy in
+                proxy.frame(in: .global)
+            } action: { frame in
+                cellFrames.record(id, frame)
+            }
+    }
+}
+
+extension View {
+    /// A closet cell: a plain button that also publishes where it is.
+    func selectableCell(
+        id: PersistentIdentifier,
+        onTap: @escaping () -> Void
+    ) -> some View {
+        modifier(SelectableCell(id: id, onTap: onTap))
+    }
+}
+
+/// One garment in the 3-column grid.
+struct ClosetGridCell: View {
+    let item: ClothingItem
+    let onTap: () -> Void
+
+    @Environment(AppState.self) private var app
+    @Environment(\.theme) private var theme
+
+    private var isSelected: Bool {
+        app.selectedIDs.contains(item.persistentModelID)
+    }
+
+    var body: some View {
+        Group {
+            GarmentThumbnail(item: item)
+                .aspectRatio(1 / 1.12, contentMode: .fit)
+                .overlay(alignment: .topTrailing) {
+                    if app.isSelecting {
+                        SelectionBadge(isSelected: isSelected)
+                            .padding(6)
+                    }
+                }
+                .overlay {
+                    RoundedRectangle(cornerRadius: 16)
+                        .strokeBorder(
+                            isSelected ? Theme.blue : theme.cardBorder,
+                            lineWidth: isSelected ? 2 : 0.5
+                        )
+                }
+                .shadow(
+                    color: isSelected ? Theme.blue.opacity(0.18) : .black.opacity(0.05),
+                    radius: 4, y: 2
+                )
+        }
+        .selectableCell(id: item.persistentModelID, onTap: onTap)
+    }
+}
+
+/// One garment in the list layout, with name and metadata.
+struct ClosetListRow: View {
+    let item: ClothingItem
+    let onTap: () -> Void
+
+    @Environment(AppState.self) private var app
+    @Environment(\.theme) private var theme
+
+    private var isSelected: Bool {
+        app.selectedIDs.contains(item.persistentModelID)
+    }
+
+    var body: some View {
+        Group {
+            HStack(spacing: 14) {
+                GarmentThumbnail(item: item, cornerRadius: 14)
+                    .frame(width: 88, height: 96)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(item.name)
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(theme.foreground)
+                    Text(item.metaLabel)
+                        .font(.system(size: 13))
+                        .foregroundStyle(theme.foregroundSecondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                if app.isSelecting {
+                    SelectionBadge(isSelected: isSelected)
+                }
+            }
+            .padding(14)
+            .background(theme.card, in: .rect(cornerRadius: 22))
+            .overlay {
+                RoundedRectangle(cornerRadius: 22)
+                    .strokeBorder(isSelected ? Theme.blue : .clear, lineWidth: 2)
+            }
+            .shadow(color: .black.opacity(0.05), radius: 6, y: 3)
+        }
+        .selectableCell(id: item.persistentModelID, onTap: onTap)
+    }
+}
+
+struct SelectionBadge: View {
+    let isSelected: Bool
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(isSelected ? Theme.blue : Color.white.opacity(0.9))
+            if isSelected {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(.white)
+            } else {
+                Circle()
+                    .strokeBorder(Color(hex: 0x3C3C43).opacity(0.25), lineWidth: 1.5)
+            }
+        }
+        .frame(width: 24, height: 24)
+        .shadow(color: .black.opacity(0.2), radius: 2, y: 1)
+    }
+}
+
+/// A saved look: a 2×2 mini-collage, name and meta.
+///
+/// Deletion is a trailing swipe on the row rather than a button inside it —
+/// the system affordance, and one less control competing with the collage.
+struct SavedOutfitRow: View {
+    let outfit: Outfit
+
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        HStack(spacing: 14) {
+            LazyVGrid(
+                columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 2),
+                spacing: 5
+            ) {
+                ForEach(0..<4, id: \.self) { index in
+                    Group {
+                        if index < outfit.orderedItems.count {
+                            GarmentThumbnail(
+                                item: outfit.orderedItems[index],
+                                cornerRadius: 9,
+                                showsCaption: false
+                            )
+                        } else {
+                            RoundedRectangle(cornerRadius: 9).fill(theme.tile)
+                        }
+                    }
+                    .aspectRatio(1, contentMode: .fit)
+                }
+            }
+            .frame(width: 96)
+
+            VStack(alignment: .leading, spacing: 5) {
+                Text(outfit.name)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(theme.foreground)
+                Text(outfit.metaLabel)
+                    .font(.system(size: 13))
+                    .foregroundStyle(theme.foregroundSecondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(14)
+        .background(theme.card, in: .rect(cornerRadius: 22))
+        .overlay {
+            RoundedRectangle(cornerRadius: 22)
+                .strokeBorder(theme.cardBorder, lineWidth: 0.5)
+        }
+        .shadow(color: .black.opacity(0.05), radius: 6, y: 3)
+    }
+}
+
+// MARK: - Item detail
+
+/// The bottom sheet shown when a garment is tapped outside selection mode.
+struct ItemDetailSheet: View {
+    let item: ClothingItem
+    let onClose: () -> Void
+    let onDelete: () -> Void
+    @Binding var measuredHeight: CGFloat
+
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .top, spacing: 16) {
+                GarmentThumbnail(item: item, cornerRadius: 20)
+                    .frame(width: 132, height: 150)
+                    .shadow(color: .black.opacity(0.07), radius: 9, y: 6)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(item.name)
+                        .font(.system(size: 22, weight: .bold))
+                        .foregroundStyle(theme.foreground)
+
+                    HStack(spacing: 6) {
+                        badge(item.category.label)
+                        badge(item.wornLabel)
+                    }
+
+                    Text("COLOUR PALETTE")
+                        .font(.system(size: 11))
+                        .tracking(0.5)
+                        .foregroundStyle(theme.foregroundTertiary)
+                        .padding(.top, 4)
+
+                    Text(item.colours.isEmpty ? "Not detected" : item.colours)
+                        .font(.system(size: 14))
+                        .foregroundStyle(theme.foreground)
+                }
+
+                Spacer(minLength: 0)
+            }
+
+            InsetCard {
+                InsetRow(title: "Warmth") {
+                    Text(item.warmth.label)
+                        .font(.system(size: 17))
+                        .foregroundStyle(theme.foregroundSecondary)
+                }
+                InsetRow(title: "Last worn", showsDivider: false) {
+                    Text(item.lastWornLabel)
+                        .font(.system(size: 17))
+                        .foregroundStyle(theme.foregroundSecondary)
+                }
+            }
+            .padding(.top, 18)
+
+            HStack(spacing: 10) {
+                AccentButton(title: "Done", height: 50, action: onClose)
+
+                Button(action: onDelete) {
+                    Image(systemName: "trash")
+                        .font(.system(size: 17))
+                        .foregroundStyle(Theme.pink)
+                        .frame(width: 50, height: 50)
+                        .background(theme.card, in: .rect(cornerRadius: 16))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 16)
+                                .strokeBorder(theme.cardBorder, lineWidth: 0.5)
+                        }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Delete garment")
+            }
+            .padding(.top, 16)
+        }
+        .padding(.horizontal, SheetMetrics.horizontalPadding)
+        .padding(.top, SheetMetrics.topPadding)
+        .padding(.bottom, SheetMetrics.bottomPadding)
+        .frame(maxWidth: .infinity)
+        .fixedSize(horizontal: false, vertical: true)
+        .reportingHeight(to: $measuredHeight)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(theme.cardSecondary)
+    }
+
+    private func badge(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 12.5, weight: .medium))
+            .foregroundStyle(theme.foregroundSecondary)
+            .padding(.horizontal, 10)
+            .frame(height: 26)
+            .background(theme.fill, in: .rect(cornerRadius: 8))
+    }
+}

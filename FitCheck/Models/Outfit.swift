@@ -1,20 +1,43 @@
 import Foundation
 import SwiftData
 
-/// A saved or generated combination of wardrobe items.
+/// A saved look. Deleting a garment leaves the outfit in place minus that
+/// piece — the confirm copy warns about exactly this ("Saved outfits using
+/// them will lose those pieces"), so the relationship nullifies rather than
+/// cascading.
 @Model
 final class Outfit {
+    var name: String
     var createdAt: Date
-    var isFavorite: Bool
+    var weatherSummary: String
+
+    @Relationship(deleteRule: .nullify)
     var items: [ClothingItem]
 
     init(
+        name: String,
         createdAt: Date = .now,
-        isFavorite: Bool = false,
+        weatherSummary: String = "",
         items: [ClothingItem] = []
     ) {
+        self.name = name
         self.createdAt = createdAt
-        self.isFavorite = isFavorite
+        self.weatherSummary = weatherSummary
         self.items = items
+    }
+
+    /// "Saved 30 Aug · 14°C overcast"
+    var metaLabel: String {
+        let date = createdAt.formatted(.dateTime.day().month(.abbreviated))
+        return weatherSummary.isEmpty
+            ? "Saved \(date)"
+            : "Saved \(date) · \(weatherSummary)"
+    }
+
+    /// Items ordered the way the collage lays them out.
+    var orderedItems: [ClothingItem] {
+        ClothingCategory.layeringOrder.compactMap { category in
+            items.first { $0.category == category }
+        }
     }
 }
