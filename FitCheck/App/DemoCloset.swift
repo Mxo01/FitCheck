@@ -39,6 +39,13 @@ enum DemoCloset {
             let name: String
             let category: ClothingCategory
             let warmth: Warmth
+            /// Absent in an older catalogue; the model writes these for a real
+            /// capture, and the seed file spells them out so a demo closet
+            /// describes itself to the stylist as accurately as a photographed
+            /// one does.
+            let season: Season?
+            let bodyArea: BodyArea?
+            let role: GarmentRole?
             let colours: String
             let wornCount: Int
             /// Days since it was last worn. Absent reads as "Never".
@@ -66,6 +73,9 @@ enum DemoCloset {
                 name: garment.name,
                 category: garment.category,
                 warmth: garment.warmth,
+                season: garment.season ?? .yearRound,
+                bodyArea: garment.bodyArea ?? .upperBody,
+                role: garment.role ?? .essential,
                 colours: garment.colours,
                 imageData: cutout(named: garment.asset),
                 wornCount: garment.wornCount,

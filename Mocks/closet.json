@@ -5,6 +5,9 @@
       "name": "Relaxed Cotton T-Shirt",
       "category": "Tops",
       "warmth": "Light",
+      "season": "Summer",
+      "bodyArea": "Upper body",
+      "role": "Essential",
       "colours": "White",
       "wornCount": 12,
       "lastWornDaysAgo": 3
@@ -14,6 +17,9 @@
       "name": "Crew Neck T-Shirt",
       "category": "Tops",
       "warmth": "Light",
+      "season": "Summer",
+      "bodyArea": "Upper body",
+      "role": "Essential",
       "colours": "White",
       "wornCount": 23,
       "lastWornDaysAgo": 2
@@ -23,6 +29,9 @@
       "name": "Merino Crew Sweater",
       "category": "Tops",
       "warmth": "Warm",
+      "season": "Autumn",
+      "bodyArea": "Upper body",
+      "role": "Essential",
       "colours": "Rust",
       "wornCount": 7,
       "lastWornDaysAgo": 9
@@ -32,6 +41,9 @@
       "name": "Heavyweight Hoodie",
       "category": "Tops",
       "warmth": "Mid layer",
+      "season": "Autumn",
+      "bodyArea": "Upper body",
+      "role": "Essential",
       "colours": "Black",
       "wornCount": 15,
       "lastWornDaysAgo": 5
@@ -41,6 +53,9 @@
       "name": "Slim Fit Jeans",
       "category": "Bottoms",
       "warmth": "All season",
+      "season": "Year-round",
+      "bodyArea": "Lower body",
+      "role": "Essential",
       "colours": "Indigo",
       "wornCount": 18,
       "lastWornDaysAgo": 4
@@ -50,6 +65,9 @@
       "name": "Straight Fit Jeans",
       "category": "Bottoms",
       "warmth": "All season",
+      "season": "Year-round",
+      "bodyArea": "Lower body",
+      "role": "Essential",
       "colours": "Washed black",
       "wornCount": 9,
       "lastWornDaysAgo": 6
@@ -59,6 +77,9 @@
       "name": "Relaxed Jeans",
       "category": "Bottoms",
       "warmth": "All season",
+      "season": "Year-round",
+      "bodyArea": "Lower body",
+      "role": "Essential",
       "colours": "Black",
       "wornCount": 4,
       "lastWornDaysAgo": 12
@@ -68,6 +89,9 @@
       "name": "Pleated Trousers",
       "category": "Bottoms",
       "warmth": "All season",
+      "season": "Year-round",
+      "bodyArea": "Lower body",
+      "role": "Essential",
       "colours": "Grey",
       "wornCount": 6,
       "lastWornDaysAgo": 8
@@ -77,6 +101,9 @@
       "name": "Court Sneakers",
       "category": "Shoes",
       "warmth": "All season",
+      "season": "Year-round",
+      "bodyArea": "Feet",
+      "role": "Essential",
       "colours": "Ice blue",
       "wornCount": 15,
       "lastWornDaysAgo": 5
@@ -86,6 +113,9 @@
       "name": "Running Sneakers",
       "category": "Shoes",
       "warmth": "All season",
+      "season": "Year-round",
+      "bodyArea": "Feet",
+      "role": "Essential",
       "colours": "White, Orange",
       "wornCount": 31,
       "lastWornDaysAgo": 2
@@ -95,6 +125,9 @@
       "name": "Suede Trainers",
       "category": "Shoes",
       "warmth": "All season",
+      "season": "Year-round",
+      "bodyArea": "Feet",
+      "role": "Essential",
       "colours": "Grey",
       "wornCount": 6,
       "lastWornDaysAgo": 13
@@ -104,6 +137,9 @@
       "name": "Leather Brogues",
       "category": "Shoes",
       "warmth": "All season",
+      "season": "Year-round",
+      "bodyArea": "Feet",
+      "role": "Essential",
       "colours": "Burgundy",
       "wornCount": 3,
       "lastWornDaysAgo": 22
@@ -113,6 +149,9 @@
       "name": "Leather Biker Jacket",
       "category": "Outerwear",
       "warmth": "Mid layer",
+      "season": "Autumn",
+      "bodyArea": "Upper body",
+      "role": "Layer",
       "colours": "Black",
       "wornCount": 8,
       "lastWornDaysAgo": 7
@@ -122,6 +161,9 @@
       "name": "Cotton Field Jacket",
       "category": "Outerwear",
       "warmth": "Mid layer",
+      "season": "Autumn",
+      "bodyArea": "Upper body",
+      "role": "Layer",
       "colours": "Olive",
       "wornCount": 4,
       "lastWornDaysAgo": 19
@@ -131,6 +173,9 @@
       "name": "Denim Jacket",
       "category": "Outerwear",
       "warmth": "Mid layer",
+      "season": "Autumn",
+      "bodyArea": "Upper body",
+      "role": "Layer",
       "colours": "Washed blue",
       "wornCount": 11,
       "lastWornDaysAgo": 6
@@ -140,6 +185,9 @@
       "name": "Linen Blazer",
       "category": "Outerwear",
       "warmth": "Light",
+      "season": "Summer",
+      "bodyArea": "Upper body",
+      "role": "Layer",
       "colours": "Off-white",
       "wornCount": 2,
       "lastWornDaysAgo": 30
@@ -149,6 +197,9 @@
       "name": "Cable Knit Beanie",
       "category": "Hats",
       "warmth": "Warm",
+      "season": "Autumn",
+      "bodyArea": "Head",
+      "role": "Accessory",
       "colours": "Mustard",
       "wornCount": 9,
       "lastWornDaysAgo": 11
@@ -158,6 +209,9 @@
       "name": "Cotton Cap",
       "category": "Hats",
       "warmth": "Light",
+      "season": "Summer",
+      "bodyArea": "Head",
+      "role": "Accessory",
       "colours": "Yellow",
       "wornCount": 5,
       "lastWornDaysAgo": 16
@@ -167,6 +221,9 @@
       "name": "Bucket Hat",
       "category": "Hats",
       "warmth": "Light",
+      "season": "Summer",
+      "bodyArea": "Head",
+      "role": "Accessory",
       "colours": "Sand",
       "wornCount": 2,
       "lastWornDaysAgo": 40
@@ -176,6 +233,9 @@
       "name": "Silk Scarf",
       "category": "Scarves",
       "warmth": "Light",
+      "season": "Summer",
+      "bodyArea": "Neck",
+      "role": "Accessory",
       "colours": "Lilac",
       "wornCount": 3,
       "lastWornDaysAgo": 24
@@ -185,6 +245,9 @@
       "name": "Striped Wool Scarf",
       "category": "Scarves",
       "warmth": "Warm",
+      "season": "Autumn",
+      "bodyArea": "Neck",
+      "role": "Accessory",
       "colours": "Red, Black",
       "wornCount": 14,
       "lastWornDaysAgo": 8
@@ -194,6 +257,9 @@
       "name": "Fringed Scarf",
       "category": "Scarves",
       "warmth": "Warm",
+      "season": "Autumn",
+      "bodyArea": "Neck",
+      "role": "Accessory",
       "colours": "Burgundy",
       "wornCount": 6,
       "lastWornDaysAgo": 15
@@ -203,6 +269,9 @@
       "name": "Blanket Scarf",
       "category": "Scarves",
       "warmth": "Heavy",
+      "season": "Winter",
+      "bodyArea": "Neck",
+      "role": "Accessory",
       "colours": "Red, Navy",
       "wornCount": 4,
       "lastWornDaysAgo": 21
@@ -212,6 +281,9 @@
       "name": "Wayfarer Sunglasses",
       "category": "Glasses",
       "warmth": "Light",
+      "season": "Summer",
+      "bodyArea": "Eyes",
+      "role": "Accessory",
       "colours": "Black",
       "wornCount": 21,
       "lastWornDaysAgo": 3
@@ -221,6 +293,9 @@
       "name": "Round Sunglasses",
       "category": "Glasses",
       "warmth": "Light",
+      "season": "Summer",
+      "bodyArea": "Eyes",
+      "role": "Accessory",
       "colours": "Tortoise",
       "wornCount": 7,
       "lastWornDaysAgo": 14
@@ -230,6 +305,9 @@
       "name": "Sport Sunglasses",
       "category": "Glasses",
       "warmth": "Light",
+      "season": "Summer",
+      "bodyArea": "Eyes",
+      "role": "Accessory",
       "colours": "Black",
       "wornCount": 12,
       "lastWornDaysAgo": 9
@@ -239,6 +317,9 @@
       "name": "Brown Lens Sunglasses",
       "category": "Glasses",
       "warmth": "Light",
+      "season": "Summer",
+      "bodyArea": "Eyes",
+      "role": "Accessory",
       "colours": "Brown",
       "wornCount": 5,
       "lastWornDaysAgo": 18
@@ -248,6 +329,9 @@
       "name": "Drop Earrings",
       "category": "Jewellery",
       "warmth": "Light",
+      "season": "Summer",
+      "bodyArea": "Neck",
+      "role": "Accessory",
       "colours": "Gold, Blue",
       "wornCount": 6,
       "lastWornDaysAgo": 12
@@ -257,6 +341,9 @@
       "name": "Stacking Rings",
       "category": "Jewellery",
       "warmth": "Light",
+      "season": "Summer",
+      "bodyArea": "Neck",
+      "role": "Accessory",
       "colours": "Silver",
       "wornCount": 18,
       "lastWornDaysAgo": 4
@@ -266,6 +353,9 @@
       "name": "Pearl Necklace",
       "category": "Jewellery",
       "warmth": "Light",
+      "season": "Summer",
+      "bodyArea": "Neck",
+      "role": "Accessory",
       "colours": "Pearl",
       "wornCount": 3,
       "lastWornDaysAgo": 26
@@ -275,6 +365,9 @@
       "name": "Beaded Necklace",
       "category": "Jewellery",
       "warmth": "Light",
+      "season": "Summer",
+      "bodyArea": "Neck",
+      "role": "Accessory",
       "colours": "Coral",
       "wornCount": 4,
       "lastWornDaysAgo": 17
@@ -284,6 +377,9 @@
       "name": "Leather Belt",
       "category": "Belts",
       "warmth": "All season",
+      "season": "Year-round",
+      "bodyArea": "Waist",
+      "role": "Accessory",
       "colours": "Dark brown",
       "wornCount": 19,
       "lastWornDaysAgo": 3
@@ -293,6 +389,9 @@
       "name": "Woven Belt",
       "category": "Belts",
       "warmth": "All season",
+      "season": "Year-round",
+      "bodyArea": "Waist",
+      "role": "Accessory",
       "colours": "Brown",
       "wornCount": 8,
       "lastWornDaysAgo": 10
@@ -302,6 +401,9 @@
       "name": "Suede Belt",
       "category": "Belts",
       "warmth": "All season",
+      "season": "Year-round",
+      "bodyArea": "Waist",
+      "role": "Accessory",
       "colours": "Tan",
       "wornCount": 5,
       "lastWornDaysAgo": 20
@@ -311,6 +413,9 @@
       "name": "Navy Belt",
       "category": "Belts",
       "warmth": "All season",
+      "season": "Year-round",
+      "bodyArea": "Waist",
+      "role": "Accessory",
       "colours": "Navy",
       "wornCount": 7,
       "lastWornDaysAgo": 13
@@ -320,6 +425,9 @@
       "name": "Ribbed Socks",
       "category": "Socks",
       "warmth": "Warm",
+      "season": "Autumn",
+      "bodyArea": "Feet",
+      "role": "Accessory",
       "colours": "Mustard",
       "wornCount": 11,
       "lastWornDaysAgo": 5
@@ -329,6 +437,9 @@
       "name": "Patterned Socks",
       "category": "Socks",
       "warmth": "Warm",
+      "season": "Autumn",
+      "bodyArea": "Feet",
+      "role": "Accessory",
       "colours": "Fair Isle",
       "wornCount": 6,
       "lastWornDaysAgo": 12
@@ -338,6 +449,9 @@
       "name": "Striped Socks",
       "category": "Socks",
       "warmth": "All season",
+      "season": "Year-round",
+      "bodyArea": "Feet",
+      "role": "Accessory",
       "colours": "Multicolour",
       "wornCount": 9,
       "lastWornDaysAgo": 7
@@ -347,6 +461,9 @@
       "name": "Wool Socks",
       "category": "Socks",
       "warmth": "Warm",
+      "season": "Autumn",
+      "bodyArea": "Feet",
+      "role": "Accessory",
       "colours": "Grey",
       "wornCount": 13,
       "lastWornDaysAgo": 6

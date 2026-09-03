@@ -12,6 +12,12 @@ struct GarmentSnapshot: Sendable, Identifiable {
     let name: String
     let category: ClothingCategory
     let warmth: Warmth
+    let season: Season
+    let bodyArea: BodyArea
+    let role: GarmentRole
+    /// Colour names the classifier model wrote, e.g. "Indigo, Stone".
+    /// The stylist reads these to build a look that goes together.
+    let colours: String
     /// `nil` when never worn.
     let daysSinceWorn: Int?
 
@@ -21,6 +27,10 @@ struct GarmentSnapshot: Sendable, Identifiable {
         name = item.name
         category = item.category
         warmth = item.warmth
+        season = item.season
+        bodyArea = item.bodyArea
+        role = item.role
+        colours = item.colours
         daysSinceWorn = item.daysSinceWorn
     }
 
@@ -29,243 +39,408 @@ struct GarmentSnapshot: Sendable, Identifiable {
         name: String,
         category: ClothingCategory,
         warmth: Warmth,
+        season: Season = .yearRound,
+        bodyArea: BodyArea = .upperBody,
+        role: GarmentRole = .essential,
+        colours: String = "",
         daysSinceWorn: Int?
     ) {
         self.id = id
         self.name = name
         self.category = category
         self.warmth = warmth
+        self.season = season
+        self.bodyArea = bodyArea
+        self.role = role
+        self.colours = colours
         self.daysSinceWorn = daysSinceWorn
     }
 }
 
-/// The outcome of a generation attempt, mirroring the prototype's terminal
-/// home states.
-/// There is deliberately no failure case: selection is plain Swift over the
-/// closet, and the one part that can be unavailable — Apple Intelligence,
-/// which only writes the rationale — falls back to a composed sentence. A
-/// generation attempt always ends in one of these two.
-enum GenerationOutcome: Sendable {
-    case outfit(ids: [PersistentIdentifier], reason: String)
-    /// The closet lacks whole essential categories, so no complete look exists.
-    case noMatch(missing: [ClothingCategory])
+/// Why the on-device model could not be reached.
+///
+/// Fit Check has no second way to build a look, so this is a terminal state
+/// the home tab renders rather than something the generator papers over.
+enum ModelUnavailability: Sendable, Equatable {
+    case deviceNotEligible
+    case notEnabled
+    case modelNotReady
+    /// The model was reachable but the request failed — context, guardrails,
+    /// or a decoding problem. Carries the framework's own wording.
+    case failed(String)
+
+    var title: String {
+        switch self {
+        case .deviceNotEligible: "Apple Intelligence isn't available"
+        case .notEnabled: "Apple Intelligence is switched off"
+        case .modelNotReady: "Apple Intelligence is still preparing"
+        case .failed: "Couldn't style a look"
+        }
+    }
+
+    var message: String {
+        switch self {
+        case .deviceNotEligible:
+            "Fit Check builds every outfit on this iPhone's own model, and this device doesn't support it."
+        case .notEnabled:
+            "Turn it on in Settings › Apple Intelligence & Siri, then come back and try again."
+        case .modelNotReady:
+            "The model is still downloading in the background. This usually takes a few minutes."
+        case .failed(let reason):
+            reason
+        }
+    }
+
+    /// Whether offering "Try again" makes sense: an ineligible device will
+    /// never succeed, the other three might.
+    var isRetryable: Bool { self != .deviceNotEligible }
+
+    /// Turns a framework error into something a person can act on.
+    ///
+    /// `localizedDescription` on these reads "The operation couldn't be
+    /// completed. (FoundationModels.LanguageModelSession.GenerationError error
+    /// -1.)", which was going straight onto the home screen. A message the
+    /// reader cannot act on is worse than a short one.
+    init(_ error: LanguageModelSession.GenerationError) {
+        switch error {
+        case .assetsUnavailable:
+            self = .modelNotReady
+        case .exceededContextWindowSize:
+            self = .failed("There was too much to weigh up at once. Try again, or trim the closet.")
+        case .guardrailViolation, .refusal:
+            self = .failed("Apple Intelligence declined this one. Try describing the day differently.")
+        case .unsupportedLanguageOrLocale:
+            self = .failed("Apple Intelligence doesn't support this language yet.")
+        case .rateLimited:
+            self = .failed("Apple Intelligence is busy. Give it a moment and try again.")
+        case .concurrentRequests:
+            self = .failed("Another request is still running. Try again in a moment.")
+        case .unsupportedGuide, .decodingFailure:
+            self = .failed("Apple Intelligence answered with something Fit Check couldn't read. Try again.")
+        @unknown default:
+            self = .failed("Apple Intelligence couldn't finish this. Try again.")
+        }
+    }
 }
 
-/// Picks a look from the closet for the day's conditions.
+/// The outcome of a generation attempt.
+enum GenerationOutcome: Sendable {
+    case outfit(ids: [PersistentIdentifier], reason: String)
+    /// The model judged the closet unable to yield a complete look. `partial`
+    /// carries what it would wear anyway, so the "Show a partial look" escape
+    /// hatch costs no second request.
+    case noMatch(missing: [ClothingCategory], partial: [PersistentIdentifier])
+    case unavailable(ModelUnavailability)
+}
+
+/// Picks a look from the closet using Apple Intelligence.
 ///
-/// Selection is done in Swift — the model is not trusted to invent garments
-/// that aren't in the closet. Apple Intelligence is used for the part it is
-/// actually good at: explaining the choice in a sentence. When the model is
-/// unavailable the explanation falls back to a composed string, so generation
-/// never hard-fails just because Apple Intelligence is off.
+/// Every judgement is the model's: which garments, whether the day calls for a
+/// layer, which accessories belong, what the occasion means. There is no
+/// scoring, no temperature band and no keyword table here — the closet, the
+/// forecast and the wearer's preferences go in as text, and a choice comes back.
+///
+/// What keeps that safe is `DynamicGenerationSchema`: the schema is built per
+/// request from the ids actually in the closet, so the sampler can only emit a
+/// garment the wearer owns. Inventing one is not a rule the model is asked to
+/// follow, it is a token it cannot produce.
 struct OutfitGenerator {
 
     struct Request: Sendable {
         var garments: [GarmentSnapshot]
         var weather: WeatherSnapshot
-        /// Free-text ask from the composer, e.g. "Dinner with friends".
+        /// Free-text ask from the composer, in any language.
         var occasion: String?
-        /// 0 = runs cold (dress warmer), 100 = runs hot.
+        /// 0 = runs cold (dress warmer), 100 = runs hot. Passed to the model
+        /// as-is; how much it should shift the choice is the model's call.
         var coldSensitivity: Int
         var preferredStyle: String
-        /// Garments to pass over — the look currently on screen. Skipping is
-        /// pointless if it hands back what the user just skipped.
+        /// Garments to pass over — the look currently on screen. A preference,
+        /// not a rule: the model is told to avoid them where it reasonably can.
         var excluding: Set<PersistentIdentifier> = []
     }
 
-    static func generate(_ request: Request) async -> GenerationOutcome {
-        let missing = ClothingCategory.essentials.filter { category in
-            !request.garments.contains { $0.category == category }
-        }
-        guard missing.isEmpty else { return .noMatch(missing: missing) }
-
-        let picks = selectGarments(for: request)
-        guard !picks.isEmpty else {
-            return .noMatch(missing: ClothingCategory.essentials)
-        }
-
-        let reason = await explain(picks: picks, request: request)
-        return .outfit(ids: picks.map(\.id), reason: reason)
-    }
-
-    /// A partial look for when the closet is missing categories — the
-    /// "Show a partial look" escape hatch.
-    static func partial(_ request: Request) -> [PersistentIdentifier] {
-        selectGarments(for: request).map(\.id)
-    }
-
-    // MARK: Selection
-
-    private static func selectGarments(for request: Request) -> [GarmentSnapshot] {
-        // Shift the target warmth band by how the user runs: someone who runs
-        // cold gets a warmer band than the raw temperature implies.
-        let shift = Double(50 - request.coldSensitivity) / 25.0
-        let feelsLike = request.weather.feelsLike - shift
-        let band = Warmth.suited(toFeelsLike: feelsLike)
-
-        let look = ClothingCategory.layeringOrder.compactMap { category -> GarmentSnapshot? in
-            let pool = request.garments.filter { $0.category == category }
-            guard !pool.isEmpty else { return nil }
-
-            // Outerwear is optional: skip it when the day doesn't call for a
-            // layer, rather than forcing a coat into a mild forecast.
-            if category == .outerwear, band.lowerBound < 2 { return nil }
-
-            return best(from: pool, excluding: request.excluding, band: band)
-        }
-
-        return look + accessories(for: request, feelsLike: feelsLike, band: band)
-    }
-
-    /// Accessories are never part of a complete outfit, so each one has to be
-    /// *asked for* by the day or the occasion before it is considered. A mild
-    /// afternoon with nothing written in the box yields a plain look, which is
-    /// the point: a scarf suggested at 20°C is noise.
-    private static func accessories(
-        for request: Request,
-        feelsLike: Double,
-        band: ClosedRange<Int>
-    ) -> [GarmentSnapshot] {
-        ClothingCategory.accessories.compactMap { category -> GarmentSnapshot? in
-            guard wants(category, feelsLike: feelsLike, request: request) else { return nil }
-            let pool = request.garments.filter { $0.category == category }
-            guard !pool.isEmpty else { return nil }
-            return best(from: pool, excluding: request.excluding, band: band)
-        }
-    }
-
-    private static func wants(
-        _ category: ClothingCategory,
-        feelsLike: Double,
-        request: Request
-    ) -> Bool {
-        let occasion = (request.occasion ?? "").lowercased()
-        func asks(_ words: [String]) -> Bool {
-            words.contains { occasion.contains($0) }
-        }
-
-        switch category {
-        // Thresholds are in *adjusted* degrees, so someone who runs cold
-        // reaches for a scarf earlier than someone who runs hot.
-        case .scarves: return feelsLike <= 11
-        case .hats: return feelsLike <= 6
-        case .socks: return feelsLike <= 13
-        // Bright and mild. Sunglasses on a cold clear morning are a stretch,
-        // and a placeholder forecast names no condition at all.
-        case .glasses:
-            guard !request.weather.isPlaceholder, feelsLike > 13 else { return false }
-            let sky = request.weather.condition.lowercased()
-            return sky.contains("clear") || sky.contains("sun")
-        case .jewellery:
-            return asks(["dinner", "date", "party", "drinks", "wedding", "formal", "evening"])
-        case .belts:
-            return asks(["office", "work", "meeting", "interview", "smart", "formal"])
-        case .outerwear, .tops, .bottoms, .shoes: return false
-        }
-    }
-
-    /// The best garment in a category that isn't one the user just skipped.
+    /// Upper bound on how many garments are described to the model.
     ///
-    /// The exclusion is a preference, not a rule: a closet with a single pair
-    /// of shoes would otherwise lose its shoes on the first skip, and an
-    /// incomplete look is worse than a repeated one.
-    private static func best(
-        from pool: [GarmentSnapshot],
-        excluding: Set<PersistentIdentifier>,
-        band: ClosedRange<Int>
-    ) -> GarmentSnapshot? {
-        let fresh = pool.filter { !excluding.contains($0.id) }
-        let candidates = fresh.isEmpty ? pool : fresh
+    /// This is a context-window limit, not a styling decision: the prompt has
+    /// to fit. Beyond this the most recently added are described, since a
+    /// closet that large is being actively curated at its newest end.
+    static let catalogueLimit = 60
 
-        return candidates.max { lhs, rhs in
-            score(lhs, band: band) < score(rhs, band: band)
-        }
-    }
-
-    /// Higher is better. Warmth fit dominates; recency breaks ties so the
-    /// same shirt doesn't come back three days running.
-    private static func score(_ garment: GarmentSnapshot, band: ClosedRange<Int>) -> Double {
-        let warmthFit: Double = band.contains(garment.warmth.rank)
-            ? 10
-            : -Double(min(
-                abs(garment.warmth.rank - band.lowerBound),
-                abs(garment.warmth.rank - band.upperBound)
-            )) * 3
-
-        // Never worn sorts as "long ago" so new garments surface early.
-        let restDays = Double(garment.daysSinceWorn ?? 30)
-        let recency = min(restDays, 30) / 6
-
-        // A small deterministic jitter keeps repeat taps from returning an
-        // identical look while staying stable within one generation.
-        let jitter = Double(abs(garment.name.hashValue % 100)) / 400
-
-        return warmthFit + recency + jitter
-    }
-
-    // MARK: Explanation
-
-    private static func explain(picks: [GarmentSnapshot], request: Request) async -> String {
-        // With no real forecast there is nothing for the model to reason
-        // about, and inviting it to would produce invented weather.
-        guard !request.weather.isPlaceholder,
-              case .available = SystemLanguageModel.default.availability else {
-            return fallbackReason(picks: picks, request: request)
+    static func generate(_ request: Request) async -> GenerationOutcome {
+        switch SystemLanguageModel.default.availability {
+        case .available:
+            break
+        case .unavailable(let reason):
+            switch reason {
+            case .deviceNotEligible:
+                return .unavailable(.deviceNotEligible)
+            case .appleIntelligenceNotEnabled:
+                return .unavailable(.notEnabled)
+            case .modelNotReady:
+                return .unavailable(.modelNotReady)
+            @unknown default:
+                // A reason added after this was written: say what is true —
+                // the model is out of reach — without guessing why.
+                return .unavailable(.failed("Apple Intelligence isn't available right now."))
+            }
         }
 
-        let session = LanguageModelSession(instructions: """
-            You explain outfit choices for Fit Check, an on-device iOS styling app.
-            Write exactly one sentence, at most 22 words, in a calm and factual British
-            English register. Mention the weather and why the layers suit it. Never
-            invent garments beyond the ones listed, never use exclamation marks, and
-            never address the reader as "you look".
-            """)
+        // Nothing to describe and nothing to choose from. Not a judgement —
+        // there is literally no catalogue to send.
+        guard !request.garments.isEmpty else {
+            return .noMatch(missing: [], partial: [])
+        }
 
-        let garments = picks
-            .map { "\($0.name) (\($0.category.label), \($0.warmth.label))" }
-            .joined(separator: "; ")
-        let occasion = request.occasion.map { "The wearer asked for: \($0)." } ?? ""
-
-        let prompt = """
-            Weather: \(Int(request.weather.temperature.rounded()))°C, \
-            feels like \(Int(request.weather.feelsLike.rounded()))°C, \
-            \(request.weather.condition.lowercased()).
-            Preferred style: \(request.preferredStyle).
-            \(occasion)
-            Chosen garments: \(garments).
-            """
+        let catalogue = Catalogue(request.garments, limit: catalogueLimit)
 
         do {
+            let schema = try catalogue.schema()
+            let session = LanguageModelSession(instructions: Self.instructions)
+
             let response = try await session.respond(
-                to: prompt,
-                options: GenerationOptions(temperature: 0.7)
+                to: prompt(for: request, catalogue: catalogue),
+                schema: schema,
+                includeSchemaInPrompt: true,
+                // High enough that two taps on Style Me rarely agree, low
+                // enough that the look still reads as considered.
+                options: GenerationOptions(temperature: 0.9)
             )
-            let text = response.content.trimmingCharacters(in: .whitespacesAndNewlines)
-            return text.isEmpty ? fallbackReason(picks: picks, request: request) : text
+
+            return outcome(from: response.content, catalogue: catalogue)
+        } catch let error as LanguageModelSession.GenerationError {
+            return .unavailable(ModelUnavailability(error))
         } catch {
-            return fallbackReason(picks: picks, request: request)
+            // Anything else — a schema that wouldn't build, a cancelled task.
+            return .unavailable(.failed("Apple Intelligence couldn't finish this. Try again."))
         }
     }
 
-    /// Used when Apple Intelligence is unavailable or declines to answer.
-    private static func fallbackReason(picks: [GarmentSnapshot], request: Request) -> String {
-        // Never quote a temperature that was invented as a stand-in.
-        guard !request.weather.isPlaceholder else {
-            if let occasion = request.occasion, !occasion.isEmpty {
-                return "Picked for “\(occasion)” from pieces you haven't worn recently. Local conditions aren't available, so this assumes a mild day."
+    // MARK: - Reading the answer
+
+    static func outcome(
+        from content: GeneratedContent,
+        catalogue: Catalogue
+    ) -> GenerationOutcome {
+        let codes = (try? content.value([String].self, forProperty: Key.garments)) ?? []
+        let missingLabels = (try? content.value([String].self, forProperty: Key.missing)) ?? []
+        let rationale = ((try? content.value(String.self, forProperty: Key.rationale)) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        // The schema restricts codes to ones in the catalogue, so this maps
+        // cleanly; compactMap covers a duplicate or a stray all the same.
+        var seen = Set<String>()
+        let picks = codes
+            .filter { seen.insert($0).inserted }
+            .compactMap { catalogue.garment(for: $0)?.id }
+
+        let missing = missingLabels.compactMap(ClothingCategory.init(rawValue:))
+
+        guard missing.isEmpty, !picks.isEmpty else {
+            return .noMatch(missing: missing, partial: picks)
+        }
+        return .outfit(ids: picks, reason: rationale)
+    }
+
+    // MARK: - Prompting
+
+    /// Property names shared by the schema and the reader.
+    enum Key {
+        static let garments = "garmentIDs"
+        static let missing = "missingCategories"
+        static let rationale = "rationale"
+    }
+
+    private static let instructions = """
+        You are the stylist for Fit Check, an iOS app that dresses someone from \
+        the clothes they own. You choose the outfit; nothing else in the app does.
+
+        Every garment carries its own description, written when it was \
+        photographed. Read those columns rather than assuming from the category:
+
+        • "role" says what it contributes. A look is complete when the body is \
+        covered by garments marked "Essential". A "Layer" goes over those when \
+        the day is cold enough to want one. An "Accessory" is never required — \
+        reach for one only when the weather or the occasion genuinely asks. A \
+        scarf on a mild afternoon is noise.
+        • "covers" says where on the body it sits. Two garments covering the \
+        same area rarely go on together, a layer excepted.
+        • "season" says the part of the year it belongs to. Something out of \
+        season needs a reason.
+        • Pick pieces that work together: colours that sit well side by side, \
+        and a formality that matches the occasion and the wearer's style.
+        • Favour garments the wearer hasn't worn recently, and avoid any listed \
+        as "currently on screen" unless dropping one would leave the look \
+        incomplete.
+
+        If the closet cannot yield a complete outfit, list the essential \
+        categories it has nothing in under missingCategories, and still put your \
+        best incomplete selection in garmentIDs. Otherwise leave \
+        missingCategories empty.
+
+        Refer to garments only by the codes given. Never name a garment that is \
+        not in the list.
+
+        For rationale: exactly one sentence, at most 22 words, in calm factual \
+        British English. Mention the conditions and why these pieces suit them. \
+        No exclamation marks, and never open with "you look".
+        """
+
+    private static func prompt(for request: Request, catalogue: Catalogue) -> String {
+        let weather = request.weather
+        var lines: [String] = []
+
+        if weather.isPlaceholder {
+            // Never hand over invented numbers as if they were a reading.
+            lines.append("Conditions: unknown — no forecast is available. Assume a mild, unremarkable day and do not mention a temperature.")
+        } else {
+            lines.append("""
+                Conditions: \(Int(weather.temperature.rounded()))°C, feels like \
+                \(Int(weather.feelsLike.rounded()))°C, \(weather.condition.lowercased()), \
+                wind \(Int(weather.windSpeed.rounded())) km/h, \
+                \(Int((weather.precipitationChance * 100).rounded()))% chance of rain.
+                """)
+        }
+
+        lines.append("""
+            Wearer: prefers a \(request.preferredStyle.lowercased()) register. On a \
+            cold-to-hot scale of 0 to 100 where 50 is average, they run \
+            \(request.coldSensitivity) — judge for yourself how much that should \
+            shift the warmth of what you pick.
+            """)
+
+        if let occasion = request.occasion?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !occasion.isEmpty {
+            // Verbatim and unparsed: the ask may be in any language.
+            lines.append("They asked for: \"\(occasion)\"")
+        }
+
+        let onScreen = catalogue.codes(for: request.excluding)
+        if !onScreen.isEmpty {
+            lines.append("Currently on screen (they tapped for something else): \(onScreen.joined(separator: ", "))")
+        }
+
+        lines.append("Closet:\n\(catalogue.listing)")
+
+        return lines.joined(separator: "\n\n")
+    }
+
+    // MARK: - Catalogue
+
+    /// The closet as the model sees it: short codes it can emit, and the
+    /// per-request schema that restricts it to exactly those codes.
+    ///
+    /// Not private: this is the layer that makes an unconstrained model safe,
+    /// so it carries the tests.
+    struct Catalogue {
+        private let byCode: [String: GarmentSnapshot]
+        private let codeByID: [PersistentIdentifier: String]
+        /// How many garments were actually described, after the context cap.
+        let describedCount: Int
+        let listing: String
+
+        init(_ garments: [GarmentSnapshot], limit: Int) {
+            // Newest first when the closet outgrows the prompt.
+            let described = garments.count <= limit
+                ? garments
+                : Array(garments.prefix(limit))
+
+            var byCode: [String: GarmentSnapshot] = [:]
+            var codeByID: [PersistentIdentifier: String] = [:]
+            var rows: [String] = []
+
+            for (index, garment) in described.enumerated() {
+                let code = String(format: "g%02d", index + 1)
+                byCode[code] = garment
+                codeByID[garment.id] = code
+
+                let colours = garment.colours.isEmpty ? "unrecorded colour" : garment.colours
+                let worn: String
+                switch garment.daysSinceWorn {
+                case nil: worn = "never worn"
+                case 0: worn = "worn today"
+                case 1: worn = "worn yesterday"
+                case let days?: worn = "worn \(days) days ago"
+                }
+
+                let describe = [
+                    code,
+                    garment.category.label,
+                    garment.name,
+                    colours,
+                    garment.warmth.label,
+                    garment.season.label,
+                    "covers " + garment.bodyArea.label.lowercased(),
+                    garment.role.label,
+                    worn,
+                ]
+                rows.append(describe.joined(separator: " | "))
             }
-            return "Picked from pieces you haven't worn recently. Local conditions aren't available, so this assumes a mild day."
+
+            self.byCode = byCode
+            self.codeByID = codeByID
+            self.describedCount = described.count
+            self.listing = ([
+                "code | category | name | colours | warmth | season | covers | role | last worn"
+            ] + rows).joined(separator: "\n")
         }
 
-        let temperature = Int(request.weather.temperature.rounded())
-        let condition = request.weather.condition.lowercased()
+        var codes: [String] { byCode.keys.sorted() }
 
-        if let occasion = request.occasion, !occasion.isEmpty {
-            return "For “\(occasion)” at \(temperature)°C and \(condition), this reads put-together without overdressing."
+        func garment(for code: String) -> GarmentSnapshot? { byCode[code] }
+
+        func codes(for ids: Set<PersistentIdentifier>) -> [String] {
+            ids.compactMap { codeByID[$0] }.sorted()
         }
-        if picks.contains(where: { $0.category == .outerwear }) {
-            return "\(condition.capitalized) and \(temperature)°C: a mid layer you can shed by the afternoon."
+
+        /// Built fresh per request, because the valid ids are this closet's.
+        func schema() throws -> GenerationSchema {
+            let garmentID = DynamicGenerationSchema(
+                name: "GarmentID",
+                description: "A code from the closet listing",
+                anyOf: codes
+            )
+
+            let categoryName = DynamicGenerationSchema(
+                name: "CategoryName",
+                description: "A category the closet needed something from and has nothing in",
+                anyOf: ClothingCategory.allCases.map(\.label)
+            )
+
+            let root = DynamicGenerationSchema(
+                name: "OutfitChoice",
+                description: "An outfit assembled from the wearer's own clothes",
+                properties: [
+                    .init(
+                        name: Key.garments,
+                        description: "The chosen garments, in the order they layer",
+                        schema: DynamicGenerationSchema(
+                            arrayOf: DynamicGenerationSchema(referenceTo: "GarmentID"),
+                            minimumElements: 0,
+                            maximumElements: 8
+                        )
+                    ),
+                    .init(
+                        name: Key.missing,
+                        description: "Empty unless the closet cannot yield a complete outfit",
+                        schema: DynamicGenerationSchema(
+                            arrayOf: DynamicGenerationSchema(referenceTo: "CategoryName"),
+                            minimumElements: 0,
+                            maximumElements: 3
+                        )
+                    ),
+                    .init(
+                        name: Key.rationale,
+                        description: "One sentence, at most 22 words",
+                        schema: DynamicGenerationSchema(type: String.self)
+                    ),
+                ]
+            )
+
+            return try GenerationSchema(
+                root: root,
+                dependencies: [garmentID, categoryName]
+            )
         }
-        return "Built for \(temperature)°C and \(condition) from pieces you haven't worn recently."
     }
 }

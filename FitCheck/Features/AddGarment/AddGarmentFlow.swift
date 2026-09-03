@@ -90,7 +90,7 @@ struct AddGarmentFlow: View {
             let cutout = try await GarmentSegmenter.segment(photo)
             app.processingStep = 2
 
-            let candidate = await GarmentClassifier.classify(cutout: cutout, original: photo)
+            let candidate = try await GarmentClassifier.classify(cutout: cutout, original: photo)
             app.processingStep = 3
 
             // Let the final tick render before switching screens.
@@ -99,6 +99,11 @@ struct AddGarmentFlow: View {
             app.processingStep = 4
             app.addFlow = .review
         } catch let error as SegmentationError {
+            app.addFlow = .failed(code: error.code)
+        } catch let error as ClassificationError {
+            // The cut-out worked; only the description didn't. "Keep original
+            // photo" still leads to the review screen, where every field is
+            // editable by hand.
             app.addFlow = .failed(code: error.code)
         } catch {
             app.addFlow = .failed(code: "processing_failed")
@@ -116,7 +121,12 @@ struct AddGarmentFlow: View {
             name: "New Garment",
             category: .tops,
             warmth: .allSeason,
-            colours: GarmentSegmenter.dominantColours(in: photo),
+            season: .yearRound,
+            bodyArea: .upperBody,
+            role: .essential,
+            // Left blank on purpose: naming a colour is the model's job, and
+            // it is the model that just failed. The user fills this in.
+            colours: "",
             cutout: nil,
             original: photo
         )
@@ -140,6 +150,9 @@ struct AddGarmentFlow: View {
             name: candidate.name,
             category: candidate.category,
             warmth: candidate.warmth,
+            season: candidate.season,
+            bodyArea: candidate.bodyArea,
+            role: candidate.role,
             colours: candidate.colours,
             imageData: cutoutData ?? originalData,
             originalImageData: originalData

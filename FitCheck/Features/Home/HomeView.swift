@@ -34,6 +34,8 @@ struct HomeView: View {
                 resultLayout { OutfitResultView(onRegenerate: { generate(nil) }) }
             case .noMatch:
                 resultLayout { NoMatchView(onRegenerate: { generate(nil) }) }
+            case .unavailable:
+                resultLayout { AIUnavailableView(onRetry: { generate(nil) }) }
             }
         }
         .padding(.horizontal, 20)

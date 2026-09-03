@@ -13,6 +13,15 @@ final class ClothingItem {
     var warmthRaw: String
     var colours: String
 
+    /// Everything below is read off the photograph by Apple Intelligence and
+    /// then editable by hand. Defaults are declared so an existing store
+    /// migrates without a version plan — SwiftData needs a value for a new
+    /// non-optional attribute, and a garment saved before these existed reads
+    /// as the neutral choice rather than failing to load.
+    var seasonRaw: String = Season.yearRound.rawValue
+    var bodyAreaRaw: String = BodyArea.upperBody.rawValue
+    var roleRaw: String = GarmentRole.essential.rawValue
+
     /// Photos are large blobs; keeping them out of the row keeps closet
     /// queries from dragging every image into memory.
     @Attribute(.externalStorage) var imageData: Data?
@@ -26,6 +35,9 @@ final class ClothingItem {
         name: String,
         category: ClothingCategory,
         warmth: Warmth,
+        season: Season = .yearRound,
+        bodyArea: BodyArea = .upperBody,
+        role: GarmentRole = .essential,
         colours: String = "",
         imageData: Data? = nil,
         originalImageData: Data? = nil,
@@ -36,6 +48,9 @@ final class ClothingItem {
         self.name = name
         self.categoryRaw = category.rawValue
         self.warmthRaw = warmth.rawValue
+        self.seasonRaw = season.rawValue
+        self.bodyAreaRaw = bodyArea.rawValue
+        self.roleRaw = role.rawValue
         self.colours = colours
         self.imageData = imageData
         self.originalImageData = originalImageData
@@ -56,6 +71,30 @@ final class ClothingItem {
         get { Warmth(rawValue: warmthRaw) ?? .allSeason }
         set { warmthRaw = newValue.rawValue }
     }
+
+    var season: Season {
+        get { Season(rawValue: seasonRaw) ?? .yearRound }
+        set { seasonRaw = newValue.rawValue }
+    }
+
+    var bodyArea: BodyArea {
+        get { BodyArea(rawValue: bodyAreaRaw) ?? .upperBody }
+        set { bodyAreaRaw = newValue.rawValue }
+    }
+
+    /// Whether a look needs one of these, may take one, or only reaches for it
+    /// when the day asks.
+    ///
+    /// Read off the garment, not derived from its category. It used to be a
+    /// `switch` over `ClothingCategory`, which meant the app decided that a
+    /// waistcoat was an accessory before anything had looked at it — and made
+    /// the answer the same for every garment in a category.
+    var role: GarmentRole {
+        get { GarmentRole(rawValue: roleRaw) ?? .essential }
+        set { roleRaw = newValue.rawValue }
+    }
+
+    var isAccessory: Bool { role == .accessory }
 
     /// The bytes to render for this garment: the cut-out when there is one,
     /// otherwise the untouched capture.
@@ -90,8 +129,10 @@ final class ClothingItem {
 
 // MARK: - Category
 
-/// Mirrors the prototype's four categories. Generation treats tops, bottoms
-/// and shoes as essentials; outerwear is optional and weather-dependent.
+/// The kinds of garment the closet sorts by.
+///
+/// A category says what a thing *is*, and nothing more. Whether a look needs
+/// one lives on the garment as `role`, decided per garment by the model.
 enum ClothingCategory: String, Codable, CaseIterable, Identifiable, Sendable {
     case outerwear = "Outerwear"
     case tops = "Tops"
@@ -107,41 +148,19 @@ enum ClothingCategory: String, Codable, CaseIterable, Identifiable, Sendable {
     var id: String { rawValue }
     var label: String { rawValue }
 
-    /// What a category contributes to a look, which is what decides whether
-    /// generation must fill it, may fill it, or only reaches for it when the
-    /// day or the occasion asks.
-    enum Role {
-        /// No outfit without one of each.
-        case essential
-        /// Weather-dependent layer.
-        case layer
-        /// Never required. Suggested only when a rule calls for it.
-        case accessory
-    }
-
-    var role: Role {
-        switch self {
-        case .tops, .bottoms, .shoes: .essential
-        case .outerwear: .layer
-        case .hats, .scarves, .glasses, .jewellery, .belts, .socks: .accessory
-        }
-    }
-
-    /// The order the collage and the generation checklist step through. Only
-    /// the look itself — accessories are appended after it, in `allCases`
-    /// order, once the rules have decided which of them belong.
+    /// The order the collage stacks garments in — outerwear behind, shoes in
+    /// front. This is z-order for a picture, not a judgement about what to
+    /// wear: anything outside the list is drawn after it rather than dropped.
     static let layeringOrder: [ClothingCategory] = [.outerwear, .tops, .bottoms, .shoes]
-
-    /// A complete outfit needs one of each of these.
-    static let essentials: [ClothingCategory] = [.tops, .bottoms, .shoes]
-
-    static let accessories: [ClothingCategory] = allCases.filter { $0.role == .accessory }
 }
 
 // MARK: - Warmth
 
-/// How much insulation a garment provides. Ordered coldest-suited last so
-/// `rank` can be compared against a temperature band.
+/// How much insulation a garment provides.
+///
+/// The labels are the whole point: they are what the stylist model reads to
+/// judge a garment against the day. Nothing here compares them numerically —
+/// deciding that "Warm" suits 8°C is the model's call, not a table's.
 enum Warmth: String, Codable, CaseIterable, Identifiable, Sendable {
     case light = "Light"
     case allSeason = "All season"
@@ -152,25 +171,62 @@ enum Warmth: String, Codable, CaseIterable, Identifiable, Sendable {
     var id: String { rawValue }
     var label: String { rawValue }
 
-    var rank: Int {
-        switch self {
-        case .light: 0
-        case .allSeason: 1
-        case .midLayer: 2
-        case .warm: 3
-        case .heavy: 4
-        }
-    }
+}
 
-    /// The warmth band that suits a given feels-like temperature.
-    /// Shifted by the user's cold-sensitivity setting before use.
-    static func suited(toFeelsLike celsius: Double) -> ClosedRange<Int> {
-        switch celsius {
-        case ..<4: 3...4
-        case 4..<11: 2...4
-        case 11..<18: 1...3
-        case 18..<25: 0...2
-        default: 0...1
-        }
-    }
+// MARK: - Season
+
+/// The stretch of the year a garment is worth suggesting in.
+///
+/// Read off the photograph by Apple Intelligence alongside everything else: a
+/// linen shirt and an oxford shirt are both "Tops", and only one of them
+/// belongs in August.
+enum Season: String, Codable, CaseIterable, Identifiable, Sendable {
+    case spring = "Spring"
+    case summer = "Summer"
+    case autumn = "Autumn"
+    case winter = "Winter"
+    case yearRound = "Year-round"
+
+    var id: String { rawValue }
+    var label: String { rawValue }
+}
+
+// MARK: - Body area
+
+/// What part of the body a garment covers.
+///
+/// This is what lets the model tell a complete look from a pile of clothes
+/// without the app holding a list of what counts: two garments covering the
+/// same area rarely go on together, and it needs no rule to see that.
+enum BodyArea: String, Codable, CaseIterable, Identifiable, Sendable {
+    case head = "Head"
+    case eyes = "Eyes"
+    case neck = "Neck"
+    case upperBody = "Upper body"
+    case waist = "Waist"
+    case lowerBody = "Lower body"
+    case hands = "Hands"
+    case feet = "Feet"
+    case wholeBody = "Whole body"
+
+    var id: String { rawValue }
+    var label: String { rawValue }
+}
+
+// MARK: - Role
+
+/// What a garment contributes to a look.
+///
+/// Per garment, not per category — a waistcoat and a parka are both outerwear
+/// and are not the same kind of decision.
+enum GarmentRole: String, Codable, CaseIterable, Identifiable, Sendable {
+    /// No complete outfit without one of these.
+    case essential = "Essential"
+    /// Worn over the essentials when the day calls for it.
+    case layer = "Layer"
+    /// Never required. Worn when the weather or the occasion invites it.
+    case accessory = "Accessory"
+
+    var id: String { rawValue }
+    var label: String { rawValue }
 }

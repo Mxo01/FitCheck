@@ -12,6 +12,10 @@ final class AppState {
         case loading
         case outfit
         case noMatch
+        /// Apple Intelligence could not be reached. Fit Check builds every look
+        /// with it and has no second path, so this is a terminal state rather
+        /// than something the generator hides.
+        case unavailable
     }
 
     enum AddFlow: Equatable {
@@ -34,6 +38,10 @@ final class AppState {
     var aiReason = ""
     var savedOutfitID: PersistentIdentifier?
     var missingCategories: [ClothingCategory] = []
+    /// What the model would wear anyway when it can't complete a look — backs
+    /// "Show a partial look" without a second request.
+    var partialOutfit: [ClothingItem] = []
+    var modelUnavailability: ModelUnavailability?
     /// Index of the layering step currently being decided, for the checklist.
     var generationStep = 0
 
@@ -141,10 +149,16 @@ final class AppState {
                 case .outfit(let ids, let reason):
                     currentOutfit = ids.compactMap { byID[$0] }
                     aiReason = reason
+                    modelUnavailability = nil
                     homeState = .outfit
-                case .noMatch(let missing):
+                case .noMatch(let missing, let partial):
                     missingCategories = missing
+                    partialOutfit = partial.compactMap { byID[$0] }
+                    modelUnavailability = nil
                     homeState = .noMatch
+                case .unavailable(let reason):
+                    modelUnavailability = reason
+                    homeState = .unavailable
                 }
             }
         }
@@ -154,6 +168,8 @@ final class AppState {
         generationTask?.cancel()
         homeState = .composer
         currentOutfit = []
+        partialOutfit = []
+        modelUnavailability = nil
         aiReason = ""
         query = ""
         savedOutfitID = nil
