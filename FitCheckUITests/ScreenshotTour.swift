@@ -88,8 +88,25 @@ final class ScreenshotTour: XCTestCase {
         dismissSheet()
 
         app.buttons["Style Me"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["Skip"].waitForExistence(timeout: 30))
+        XCTAssertTrue(
+            settledAfterStyleMe(orElse: app.buttons["Skip"].firstMatch),
+            "Style Me settled on neither a look nor a reason"
+        )
         shot("\(mode)-03-home-outfit")
+    }
+
+    /// Every look comes from Apple Intelligence, which a machine running the
+    /// tour may not have. Rather than failing the whole tour on that, this
+    /// accepts the unavailable screen as a settled state — it is one of the
+    /// app's real screens, and worth a frame of its own.
+    private func settledAfterStyleMe(orElse expected: XCUIElement) -> Bool {
+        let unavailable = app.otherElements["ai-unavailable"].firstMatch
+
+        let reached = expectation(for: .init(format: "exists == true"), evaluatedWith: expected)
+        let refused = expectation(for: .init(format: "exists == true"), evaluatedWith: unavailable)
+        _ = XCTWaiter().wait(for: [reached, refused], timeout: 30, enforceOrder: false)
+
+        return expected.exists || unavailable.exists
     }
 
     /// The home tab with nothing to work with.
@@ -97,7 +114,10 @@ final class ScreenshotTour: XCTestCase {
         app.tabBars.buttons["Fit Check"].firstMatch.tap()
         waitForWeather()
         app.buttons["Style Me"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["No full look for today"].waitForExistence(timeout: 30))
+        XCTAssertTrue(
+            settledAfterStyleMe(orElse: app.staticTexts["No full look for today"].firstMatch),
+            "Style Me settled on neither a no-match nor a reason"
+        )
         shot("\(mode)-22-home-no-match")
     }
 

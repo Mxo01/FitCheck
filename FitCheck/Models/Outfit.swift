@@ -35,9 +35,18 @@ final class Outfit {
     }
 
     /// Items ordered the way the collage lays them out.
+    ///
+    /// Anything outside the layering order — a scarf, a belt — follows it
+    /// rather than being dropped. The old version returned only the four
+    /// layered categories, so a saved look with an accessory in it showed
+    /// three tiles and quietly lost the fourth.
     var orderedItems: [ClothingItem] {
-        ClothingCategory.layeringOrder.compactMap { category in
+        let layered = ClothingCategory.layeringOrder.compactMap { category in
             items.first { $0.category == category }
         }
+        let rest = items.filter { item in
+            !layered.contains { $0.persistentModelID == item.persistentModelID }
+        }
+        return layered + rest
     }
 }

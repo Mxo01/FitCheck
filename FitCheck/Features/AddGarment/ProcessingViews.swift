@@ -197,7 +197,7 @@ struct ReviewView: View {
                             .padding(.horizontal, 20)
                             .padding(.top, 12)
 
-                        SectionCaption(text: "Detected on device")
+                        SectionCaption(text: "Read on device")
                             .padding(.top, 20)
 
                         InsetCard {
@@ -215,7 +215,7 @@ struct ReviewView: View {
                                 }
                                 .tint(theme.foregroundSecondary)
                             }
-                            InsetRow(title: "Warmth", showsDivider: false) {
+                            InsetRow(title: "Warmth") {
                                 Picker("", selection: $edited.warmth) {
                                     ForEach(Warmth.allCases) { warmth in
                                         Text(warmth.label).tag(warmth)
@@ -223,10 +223,40 @@ struct ReviewView: View {
                                 }
                                 .tint(theme.foregroundSecondary)
                             }
+                            InsetRow(title: "Season") {
+                                Picker("", selection: $edited.season) {
+                                    ForEach(Season.allCases) { season in
+                                        Text(season.label).tag(season)
+                                    }
+                                }
+                                .tint(theme.foregroundSecondary)
+                            }
+                            InsetRow(title: "Covers") {
+                                Picker("", selection: $edited.bodyArea) {
+                                    ForEach(BodyArea.allCases) { area in
+                                        Text(area.label).tag(area)
+                                    }
+                                }
+                                .tint(theme.foregroundSecondary)
+                            }
+                            InsetRow(title: "Role") {
+                                Picker("", selection: $edited.role) {
+                                    ForEach(GarmentRole.allCases) { role in
+                                        Text(role.label).tag(role)
+                                    }
+                                }
+                                .tint(theme.foregroundSecondary)
+                            }
+                            InsetRow(title: "Colours", showsDivider: false) {
+                                TextField("Colours", text: $edited.colours)
+                                    .multilineTextAlignment(.trailing)
+                                    .font(.system(size: 17))
+                                    .foregroundStyle(theme.foregroundSecondary)
+                            }
                         }
                         .padding(.horizontal, 20)
 
-                        SectionFootnote(text: "Guesses from the photo. Correct them before saving.")
+                        SectionFootnote(text: "Read off the photo by Apple Intelligence. Correct anything it got wrong before saving.")
                     }
                     .padding(.bottom, 24)
                 }
@@ -323,6 +353,36 @@ struct CaptureErrorView: View {
         .preferredColorScheme(.dark)
     }
 
+    // The two failures reach the same screen but are not the same problem:
+    // one is about the photograph, the other about the device. Telling a user
+    // to move to a plainer surface when Apple Intelligence is switched off
+    // sends them to fix something that was never wrong.
+    private var isModelFailure: Bool { code == "ai_unavailable" }
+
+    private var title: String {
+        isModelFailure ? "Couldn't describe the garment" : "Couldn't isolate the garment"
+    }
+
+    private var message: String {
+        isModelFailure
+            ? "Fit Check names and sorts garments with Apple Intelligence, and it isn't available right now. Your photo is still here. Nothing was saved."
+            : "The subject blends into the background. Your photo is still here. Nothing was saved."
+    }
+
+    private var tips: [String] {
+        isModelFailure
+            ? [
+                "Check Settings › Apple Intelligence & Siri",
+                "A first-time download can take a few minutes",
+                "Or keep the photo and label it yourself",
+            ]
+            : [
+                "Use a plain, contrasting surface",
+                "Fit the whole garment inside the frame",
+                "Avoid strong shadows and folds",
+            ]
+    }
+
     private var panel: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 12) {
@@ -333,10 +393,10 @@ struct CaptureErrorView: View {
                     .background(Theme.red.opacity(0.16), in: .circle)
 
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("Couldn't isolate the garment")
+                    Text(title)
                         .font(.system(size: 18, weight: .semibold))
                         .foregroundStyle(.white)
-                    Text("The subject blends into the background. Your photo is still here. Nothing was saved.")
+                    Text(message)
                         .font(.system(size: 14))
                         .lineSpacing(2)
                         .foregroundStyle(.white.opacity(0.6))
@@ -345,11 +405,7 @@ struct CaptureErrorView: View {
             }
 
             VStack(alignment: .leading, spacing: 8) {
-                ForEach([
-                    "Use a plain, contrasting surface",
-                    "Fit the whole garment inside the frame",
-                    "Avoid strong shadows and folds",
-                ], id: \.self) { tip in
+                ForEach(tips, id: \.self) { tip in
                     Text("· \(tip)")
                         .font(.system(size: 13.5))
                         .foregroundStyle(.white.opacity(0.7))
