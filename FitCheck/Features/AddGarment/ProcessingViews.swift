@@ -261,6 +261,14 @@ struct ReviewView: View {
                     .padding(.bottom, 24)
                 }
                 .scrollIndicators(.hidden)
+                // Correcting the kind of garment carries what that kind
+                // usually covers and contributes with it. Left alone, turning
+                // a misread "Tops" into "Shoes" saved a pair of shoes that
+                // covers the upper body.
+                .onChange(of: edited.category) { old, new in
+                    if edited.bodyArea == old.typicalBodyArea { edited.bodyArea = new.typicalBodyArea }
+                    if edited.role == old.typicalRole { edited.role = new.typicalRole }
+                }
 
                 VStack(spacing: 10) {
                     AccentButton(title: "Add to Closet", systemImage: "checkmark") {
@@ -317,10 +325,14 @@ struct ReviewView: View {
 
 // MARK: - Capture error
 
-/// Vision found no foreground instance. The copy is explicit that nothing was
-/// lost and offers the original photo as a fallback.
+/// Processing failed. The copy is explicit that nothing was lost and offers
+/// to keep what there is and label it by hand.
 struct CaptureErrorView: View {
     let code: String
+    /// Set when Apple Intelligence was the part that failed.
+    var modelReason: ModelUnavailability? = nil
+    /// Whether Vision's cut-out survived, so the fallback keeps it.
+    var hasCutout = false
     let onRetake: () -> Void
     let onKeepOriginal: () -> Void
     let onCancel: () -> Void
@@ -353,34 +365,77 @@ struct CaptureErrorView: View {
         .preferredColorScheme(.dark)
     }
 
-    // The two failures reach the same screen but are not the same problem:
-    // one is about the photograph, the other about the device. Telling a user
-    // to move to a plainer surface when Apple Intelligence is switched off
-    // sends them to fix something that was never wrong.
-    private var isModelFailure: Bool { code == "ai_unavailable" }
+    // The failures reach the same screen but are not the same problem: one
+    // is about the photograph, one about the device, one about the camera.
+    // Telling a user to move to a plainer surface when Apple Intelligence is
+    // switched off sends them to fix something that was never wrong.
+    private var isModelFailure: Bool { modelReason != nil || code == "ai_unavailable" }
 
     private var title: String {
-        isModelFailure ? "Couldn't describe the garment" : "Couldn't isolate the garment"
+        if isModelFailure { return "Couldn't describe the garment" }
+        switch code {
+        case "capture_failed": return "Couldn't take the photo"
+        case "invalid_image": return "Couldn't read that photo"
+        case "subject_not_found": return "Couldn't isolate the garment"
+        default: return "Couldn't process the photo"
+        }
     }
 
     private var message: String {
-        isModelFailure
-            ? "Fit Check names and sorts garments with Apple Intelligence, and it isn't available right now. Your photo is still here. Nothing was saved."
-            : "The subject blends into the background. Your photo is still here. Nothing was saved."
+        if let modelReason {
+            switch modelReason {
+            case .failed(let reason):
+                return "\(reason) Your photo is still here. Nothing was saved."
+            default:
+                return "Fit Check names and sorts garments with Apple Intelligence. \(modelReason.message) Your photo is still here. Nothing was saved."
+            }
+        }
+        if isModelFailure {
+            return "Fit Check names and sorts garments with Apple Intelligence, and it isn't available right now. Your photo is still here. Nothing was saved."
+        }
+        switch code {
+        case "capture_failed":
+            return "The camera didn't return a picture. Nothing was saved."
+        case "subject_not_found":
+            return "The subject blends into the background. Your photo is still here. Nothing was saved."
+        default:
+            return "Something went wrong reading this photo. Your photo is still here. Nothing was saved."
+        }
     }
 
     private var tips: [String] {
-        isModelFailure
-            ? [
+        if let modelReason {
+            switch modelReason {
+            case .notEnabled:
+                return ["Check Settings › Apple Intelligence & Siri", "Or keep the photo and label it yourself"]
+            case .modelNotReady:
+                return ["A first-time download can take a few minutes", "Or keep the photo and label it yourself"]
+            case .deviceNotEligible:
+                return ["Keep the photo and label it yourself"]
+            case .failed:
+                return ["Try again in a moment", "Or keep the photo and label it yourself"]
+            }
+        }
+        if isModelFailure {
+            return [
                 "Check Settings › Apple Intelligence & Siri",
                 "A first-time download can take a few minutes",
                 "Or keep the photo and label it yourself",
             ]
-            : [
-                "Use a plain, contrasting surface",
-                "Fit the whole garment inside the frame",
-                "Avoid strong shadows and folds",
-            ]
+        }
+        if code == "capture_failed" {
+            return ["Try the shutter again", "Or pick a photo from your library"]
+        }
+        return [
+            "Use a plain, contrasting surface",
+            "Fit the whole garment inside the frame",
+            "Avoid strong shadows and folds",
+        ]
+    }
+
+    /// With a cut-out in hand there is nothing "original" about what is kept.
+    private var keepTitle: String {
+        hasCutout ? "Label it myself" : "Keep original photo"
     }
 
     private var panel: some View {
@@ -431,7 +486,7 @@ struct CaptureErrorView: View {
                 .buttonStyle(.plain)
 
                 Button(action: onKeepOriginal) {
-                    Text("Keep original photo")
+                    Text(keepTitle)
                         .font(.system(size: 16, weight: .medium))
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)

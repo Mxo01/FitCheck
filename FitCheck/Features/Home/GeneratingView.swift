@@ -75,11 +75,12 @@ struct GeneratingView: View {
         else { .pending }
     }
 
+    /// No garment names here. The model picks the whole look in one answer,
+    /// so while it works there is nothing chosen to name — and reading
+    /// `currentOutfit` filled these rows with the look the user had just
+    /// skipped, presented as this round's picks.
     private func value(for index: Int) -> String {
-        if index < app.generationStep {
-            let category = ClothingCategory.layeringOrder[index]
-            return app.currentOutfit.first { $0.category == category }?.name ?? "picked"
-        }
+        if index < app.generationStep { return "considered" }
         return index == app.generationStep ? "choosing…" : ""
     }
 }

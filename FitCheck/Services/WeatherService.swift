@@ -95,6 +95,9 @@ final class WeatherService: NSObject {
 
     private let locationManager = CLLocationManager()
     private var locationContinuation: CheckedContinuation<CLLocation, Error>?
+    /// The refresh in flight, if any. Callers arriving meanwhile wait on it
+    /// instead of starting a second one.
+    private var inFlight: Task<Void, Never>?
 
     override init() {
         super.init()
@@ -102,7 +105,24 @@ final class WeatherService: NSObject {
         locationManager.desiredAccuracy = kCLLocationAccuracyKilometer
     }
 
+    /// Reads the forecast again. Concurrent calls share one fetch.
+    ///
+    /// Launch and a first tap on Style Me both refresh, and while the
+    /// location prompt is up the two overlap. A second fetch used to replace
+    /// the first's pending location continuation, which then never resumed —
+    /// its task hung for good and the spinner went out early under it.
     func refresh() async {
+        if let inFlight {
+            await inFlight.value
+            return
+        }
+        let task = Task { await fetch() }
+        inFlight = task
+        await task.value
+        inFlight = nil
+    }
+
+    private func fetch() async {
         isLoading = true
         defer { isLoading = false }
 
@@ -145,23 +165,31 @@ final class WeatherService: NSObject {
     }
 
     private func currentLocation() async throws -> CLLocation {
-        switch locationManager.authorizationStatus {
-        case .notDetermined:
-            locationManager.requestWhenInUseAuthorization()
+        let status = locationManager.authorizationStatus
+        switch status {
         case .denied, .restricted:
             throw WeatherFetchError.locationDenied
-        default:
+        case .notDetermined:
             break
-        }
-
-        if let existing = locationManager.location,
-           existing.timestamp.timeIntervalSinceNow > -600 {
-            return existing
+        default:
+            if let existing = locationManager.location,
+               existing.timestamp.timeIntervalSinceNow > -600 {
+                return existing
+            }
         }
 
         return try await withCheckedThrowingContinuation { continuation in
             locationContinuation = continuation
-            locationManager.requestLocation()
+            if status == .notDetermined {
+                // Ask, and let the answer drive the rest: the authorisation
+                // callback requests the fix once allowed, or fails this
+                // continuation if refused. Requesting a fix straight away, as
+                // before, failed before the user had answered — and the fix
+                // that followed their "Allow" then had nobody waiting for it.
+                locationManager.requestWhenInUseAuthorization()
+            } else {
+                locationManager.requestLocation()
+            }
         }
     }
 
@@ -198,7 +226,9 @@ extension WeatherService: CLLocationManagerDelegate {
         Task { @MainActor in
             switch status {
             case .authorizedWhenInUse, .authorizedAlways:
-                locationManager.requestLocation()
+                // Only on someone's behalf: this callback also fires when the
+                // manager is created, with nobody waiting on a fix.
+                if locationContinuation != nil { locationManager.requestLocation() }
             case .denied, .restricted:
                 resumeLocation(with: .failure(WeatherFetchError.locationDenied))
             default:

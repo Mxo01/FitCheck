@@ -40,8 +40,8 @@ struct GarmentSnapshot: Sendable, Identifiable {
         category: ClothingCategory,
         warmth: Warmth,
         season: Season = .yearRound,
-        bodyArea: BodyArea = .upperBody,
-        role: GarmentRole = .essential,
+        bodyArea: BodyArea? = nil,
+        role: GarmentRole? = nil,
         colours: String = "",
         daysSinceWorn: Int?
     ) {
@@ -50,8 +50,8 @@ struct GarmentSnapshot: Sendable, Identifiable {
         self.category = category
         self.warmth = warmth
         self.season = season
-        self.bodyArea = bodyArea
-        self.role = role
+        self.bodyArea = bodyArea ?? category.typicalBodyArea
+        self.role = role ?? category.typicalRole
         self.colours = colours
         self.daysSinceWorn = daysSinceWorn
     }
@@ -95,6 +95,28 @@ enum ModelUnavailability: Sendable, Equatable {
     /// never succeed, the other three might.
     var isRetryable: Bool { self != .deviceNotEligible }
 
+    /// Why the system model can't be used right now, or `nil` when it can.
+    ///
+    /// The one place availability is read: the stylist and the garment
+    /// classifier both gate on it, and two copies of this switch would drift
+    /// the first time a reason is added or reworded.
+    static var current: ModelUnavailability? {
+        switch SystemLanguageModel.default.availability {
+        case .available:
+            nil
+        case .unavailable(.deviceNotEligible):
+            .deviceNotEligible
+        case .unavailable(.appleIntelligenceNotEnabled):
+            .notEnabled
+        case .unavailable(.modelNotReady):
+            .modelNotReady
+        case .unavailable:
+            // A reason added after this was written: say what is true — the
+            // model is out of reach — without guessing why.
+            .failed("Apple Intelligence isn't available right now.")
+        }
+    }
+
     /// Turns a framework error into something a person can act on.
     ///
     /// `localizedDescription` on these reads "The operation couldn't be
@@ -126,9 +148,9 @@ enum ModelUnavailability: Sendable, Equatable {
 /// The outcome of a generation attempt.
 enum GenerationOutcome: Sendable {
     case outfit(ids: [PersistentIdentifier], reason: String)
-    /// The model judged the closet unable to yield a complete look. `partial`
-    /// carries what it would wear anyway, so the "Show a partial look" escape
-    /// hatch costs no second request.
+    /// Nothing in the closet covers some part of the body, so no complete
+    /// look exists. `partial` carries what the model would wear anyway, so the
+    /// "Show a partial look" escape hatch costs no second request.
     case noMatch(missing: [ClothingCategory], partial: [PersistentIdentifier])
     case unavailable(ModelUnavailability)
 }
@@ -164,32 +186,20 @@ struct OutfitGenerator {
     ///
     /// This is a context-window limit, not a styling decision: the prompt has
     /// to fit. Beyond this the most recently added are described, since a
-    /// closet that large is being actively curated at its newest end.
+    /// closet that large is being actively curated at its newest end — plus,
+    /// whatever their age, the newest garment for each part of the body.
     static let catalogueLimit = 60
 
     static func generate(_ request: Request) async -> GenerationOutcome {
-        switch SystemLanguageModel.default.availability {
-        case .available:
-            break
-        case .unavailable(let reason):
-            switch reason {
-            case .deviceNotEligible:
-                return .unavailable(.deviceNotEligible)
-            case .appleIntelligenceNotEnabled:
-                return .unavailable(.notEnabled)
-            case .modelNotReady:
-                return .unavailable(.modelNotReady)
-            @unknown default:
-                // A reason added after this was written: say what is true —
-                // the model is out of reach — without guessing why.
-                return .unavailable(.failed("Apple Intelligence isn't available right now."))
-            }
-        }
-
         // Nothing to describe and nothing to choose from. Not a judgement —
-        // there is literally no catalogue to send.
+        // there is literally no catalogue to send — and checked first, so an
+        // empty closet asks for a garment rather than blaming the model.
         guard !request.garments.isEmpty else {
             return .noMatch(missing: [], partial: [])
+        }
+
+        if let reason = ModelUnavailability.current {
+            return .unavailable(reason)
         }
 
         let catalogue = Catalogue(request.garments, limit: catalogueLimit)
@@ -223,7 +233,6 @@ struct OutfitGenerator {
         catalogue: Catalogue
     ) -> GenerationOutcome {
         let codes = (try? content.value([String].self, forProperty: Key.garments)) ?? []
-        let missingLabels = (try? content.value([String].self, forProperty: Key.missing)) ?? []
         let rationale = ((try? content.value(String.self, forProperty: Key.rationale)) ?? "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
 
@@ -232,14 +241,26 @@ struct OutfitGenerator {
         var seen = Set<String>()
         let picks = codes
             .filter { seen.insert($0).inserted }
-            .compactMap { catalogue.garment(for: $0)?.id }
+            .compactMap { catalogue.garment(for: $0) }
+        let ids = picks.map(\.id)
 
-        let missing = missingLabels.compactMap(ClothingCategory.init(rawValue:))
-
-        guard missing.isEmpty, !picks.isEmpty else {
-            return .noMatch(missing: missing, partial: picks)
+        // Whether the closet *can* dress someone is a fact about the closet,
+        // read off the whole of it, not something to take the model's word
+        // for: asked, it named gaps in closets that had no gap, and accessory
+        // categories nobody needs.
+        let gaps = catalogue.closetGaps
+        guard gaps.isEmpty else {
+            return .noMatch(missing: gaps, partial: ids)
         }
-        return .outfit(ids: picks, reason: rationale)
+
+        // The closet can make a complete look, so a choice that leaves part
+        // of the body uncovered is the model falling short, not the closet.
+        // Presenting it as a finished outfit is the one thing not to do.
+        guard Coverage.isComplete(picks) else {
+            return .unavailable(.failed("Apple Intelligence left part of the look out. Try again."))
+        }
+
+        return .outfit(ids: ids, reason: rationale)
     }
 
     // MARK: - Prompting
@@ -247,7 +268,6 @@ struct OutfitGenerator {
     /// Property names shared by the schema and the reader.
     enum Key {
         static let garments = "garmentIDs"
-        static let missing = "missingCategories"
         static let rationale = "rationale"
     }
 
@@ -273,10 +293,9 @@ struct OutfitGenerator {
         as "currently on screen" unless dropping one would leave the look \
         incomplete.
 
-        If the closet cannot yield a complete outfit, list the essential \
-        categories it has nothing in under missingCategories, and still put your \
-        best incomplete selection in garmentIDs. Otherwise leave \
-        missingCategories empty.
+        A complete outfit covers the upper body, the lower body (or both at \
+        once, for a dress or a jumpsuit) and the feet. If the closet cannot \
+        manage that, still put your best incomplete selection in garmentIDs.
 
         Refer to garments only by the codes given. Never name a garment that is \
         not in the list.
@@ -338,12 +357,12 @@ struct OutfitGenerator {
         /// How many garments were actually described, after the context cap.
         let describedCount: Int
         let listing: String
+        /// Categories the *whole* closet — not just the described part —
+        /// needs a garment from before any complete look exists.
+        let closetGaps: [ClothingCategory]
 
         init(_ garments: [GarmentSnapshot], limit: Int) {
-            // Newest first when the closet outgrows the prompt.
-            let described = garments.count <= limit
-                ? garments
-                : Array(garments.prefix(limit))
+            let described = Self.fitting(garments, limit: limit)
 
             var byCode: [String: GarmentSnapshot] = [:]
             var codeByID: [PersistentIdentifier: String] = [:]
@@ -380,9 +399,33 @@ struct OutfitGenerator {
             self.byCode = byCode
             self.codeByID = codeByID
             self.describedCount = described.count
+            self.closetGaps = Coverage.allCases
+                .filter { area in !garments.contains(where: area.isCovered(by:)) }
+                .map(\.missingCategory)
             self.listing = ([
                 "code | category | name | colours | warmth | season | covers | role | last worn"
             ] + rows).joined(separator: "\n")
+        }
+
+        /// The garments to describe when the closet outgrows the prompt.
+        ///
+        /// Newest first, as the caller orders them — but never at the cost of
+        /// a whole part of the body. Cutting purely by age left a closet whose
+        /// only shoes were among its oldest garments with no shoes in the
+        /// prompt at all, so the model could never finish a look from it.
+        static func fitting(_ garments: [GarmentSnapshot], limit: Int) -> [GarmentSnapshot] {
+            guard garments.count > limit else { return garments }
+
+            var kept = Set<PersistentIdentifier>()
+            for area in Coverage.allCases {
+                if let newest = garments.first(where: area.isCovered(by:)) {
+                    kept.insert(newest.id)
+                }
+            }
+            for garment in garments where kept.count < limit {
+                kept.insert(garment.id)
+            }
+            return garments.filter { kept.contains($0.id) }
         }
 
         var codes: [String] { byCode.keys.sorted() }
@@ -401,12 +444,6 @@ struct OutfitGenerator {
                 anyOf: codes
             )
 
-            let categoryName = DynamicGenerationSchema(
-                name: "CategoryName",
-                description: "A category the closet needed something from and has nothing in",
-                anyOf: ClothingCategory.allCases.map(\.label)
-            )
-
             let root = DynamicGenerationSchema(
                 name: "OutfitChoice",
                 description: "An outfit assembled from the wearer's own clothes",
@@ -421,15 +458,6 @@ struct OutfitGenerator {
                         )
                     ),
                     .init(
-                        name: Key.missing,
-                        description: "Empty unless the closet cannot yield a complete outfit",
-                        schema: DynamicGenerationSchema(
-                            arrayOf: DynamicGenerationSchema(referenceTo: "CategoryName"),
-                            minimumElements: 0,
-                            maximumElements: 3
-                        )
-                    ),
-                    .init(
                         name: Key.rationale,
                         description: "One sentence, at most 22 words",
                         schema: DynamicGenerationSchema(type: String.self)
@@ -439,8 +467,45 @@ struct OutfitGenerator {
 
             return try GenerationSchema(
                 root: root,
-                dependencies: [garmentID, categoryName]
+                dependencies: [garmentID]
             )
         }
+    }
+}
+
+// MARK: - Coverage
+
+/// The parts of the body a complete look has to cover.
+///
+/// This is the one structural fact the app checks rather than asks about: a
+/// look with no shoes is not a look, whatever the rationale says. Which
+/// garment covers each part is still entirely the model's choice.
+enum Coverage: CaseIterable {
+    case upperBody
+    case lowerBody
+    case feet
+
+    /// An accessory never completes a look — socks are not shoes — but any
+    /// essential or layer that sits on the right part of the body does.
+    func isCovered(by garment: GarmentSnapshot) -> Bool {
+        guard garment.role != .accessory else { return false }
+        switch self {
+        case .upperBody: return garment.bodyArea == .upperBody || garment.bodyArea == .wholeBody
+        case .lowerBody: return garment.bodyArea == .lowerBody || garment.bodyArea == .wholeBody
+        case .feet: return garment.bodyArea == .feet
+        }
+    }
+
+    /// What to suggest adding when nothing in the closet covers this part.
+    var missingCategory: ClothingCategory {
+        switch self {
+        case .upperBody: .tops
+        case .lowerBody: .bottoms
+        case .feet: .shoes
+        }
+    }
+
+    static func isComplete(_ garments: [GarmentSnapshot]) -> Bool {
+        allCases.allSatisfy { area in garments.contains(where: area.isCovered(by:)) }
     }
 }

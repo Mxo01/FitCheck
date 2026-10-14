@@ -85,7 +85,7 @@ struct WeatherSheet: View {
         }
         .padding(.top, 14)
 
-        Text("Read from Open-Meteo for your rounded coordinates. Suggestions use the feels-like value, not the raw temperature.")
+        Text("Read from Open-Meteo for your rounded coordinates. The stylist weighs the feels-like value alongside the reading.")
             .font(.system(size: 13))
             .lineSpacing(2)
             .foregroundStyle(theme.foregroundTertiary)
@@ -143,7 +143,7 @@ struct WeatherSheet: View {
                 .lineSpacing(2)
                 .foregroundStyle(theme.foregroundSecondary)
 
-            Text("Suggestions fall back to your closet's warmth mix until conditions load.")
+            Text("Until conditions load, suggestions assume a mild day.")
                 .font(.system(size: 13))
                 .foregroundStyle(theme.foregroundTertiary)
                 .padding(.top, 4)

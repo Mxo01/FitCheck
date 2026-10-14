@@ -22,6 +22,10 @@ struct SnappingSlider: View {
     /// isn't fighting a binding that snaps underneath it — writing the snapped
     /// number straight back mid-gesture made the thumb stick and jitter.
     @State private var draft: Double?
+    /// Tracked from the slider itself. Inferring it from `draft != value`
+    /// read every external change as a drag in progress — the draft still
+    /// held the old value — so a reset never moved the thumb.
+    @State private var isDragging = false
 
     var body: some View {
         Slider(
@@ -31,6 +35,7 @@ struct SnappingSlider: View {
             ),
             in: 0...100,
             onEditingChanged: { isEditing in
+                isDragging = isEditing
                 if isEditing {
                     draft = Double(value)
                 } else {
@@ -46,11 +51,6 @@ struct SnappingSlider: View {
             // the thumb too, but never mid-drag.
             if draft != nil, !isDragging { draft = Double(new) }
         }
-    }
-
-    private var isDragging: Bool {
-        guard let draft else { return false }
-        return Int(draft.rounded()) != value
     }
 
     private func nearestStop(to value: Int) -> Int {

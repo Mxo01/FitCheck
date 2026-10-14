@@ -1,6 +1,7 @@
 import Foundation
 
-/// Writes the closet to a ZIP: one PNG per garment plus a JSON index.
+/// Writes the closet to a ZIP: one image per garment (the PNG cut-out, or the
+/// JPEG capture for a garment labelled by hand) plus a JSON index.
 ///
 /// The settings copy promises exactly this, so the format is part of the
 /// contract. Nothing is uploaded — the archive lands in the app's temporary
@@ -12,6 +13,9 @@ enum ClosetExporter {
         let name: String
         let category: String
         let warmth: String
+        let season: String
+        let covers: String
+        let role: String
         let colours: String
         let wornCount: Int
         let lastWorn: String?
@@ -20,7 +24,9 @@ enum ClosetExporter {
 
     private struct Index: Encodable {
         let app = "Fit Check"
-        let version = 1
+        /// 2 added season, covers and role, and named images by their real
+        /// format rather than calling every one a PNG.
+        let version = 2
         let exportedAt: Date
         let garments: [IndexEntry]
     }
@@ -40,8 +46,11 @@ enum ClosetExporter {
                 .lowercased()
                 .replacingOccurrences(of: " ", with: "_")
                 .filter { $0.isLetter || $0.isNumber || $0 == "_" }
-            let filename = "\(String(format: "%03d", index + 1))_\(slug).png"
             let data = item.imageData ?? item.originalImageData
+            // A hand-labelled garment has only its original capture, which is
+            // a JPEG. Naming it `.png` made a file nothing would open.
+            let ext = data.map(Self.fileExtension(for:)) ?? "png"
+            let filename = "\(String(format: "%03d", index + 1))_\(slug).\(ext)"
 
             return Payload(
                 filename: filename,
@@ -50,6 +59,9 @@ enum ClosetExporter {
                     name: item.name,
                     category: item.category.label,
                     warmth: item.warmth.label,
+                    season: item.season.label,
+                    covers: item.bodyArea.label,
+                    role: item.role.label,
                     colours: item.colours,
                     wornCount: item.wornCount,
                     lastWorn: item.lastWornDate?.ISO8601Format(),
@@ -61,6 +73,17 @@ enum ClosetExporter {
         return try await Task.detached(priority: .userInitiated) {
             try write(payloads)
         }.value
+    }
+
+    /// Reads the format off the bytes themselves: cut-outs are PNG, original
+    /// captures JPEG, and older garments may hold either in either field.
+    private static func fileExtension(for data: Data) -> String {
+        let pngSignature: [UInt8] = [0x89, 0x50, 0x4E, 0x47]
+        let jpegSignature: [UInt8] = [0xFF, 0xD8, 0xFF]
+        let head = [UInt8](data.prefix(4))
+        if head.starts(with: pngSignature) { return "png" }
+        if head.starts(with: jpegSignature) { return "jpg" }
+        return "img"
     }
 
     private static func write(_ payloads: [Payload]) throws -> URL {

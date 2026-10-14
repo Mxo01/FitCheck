@@ -70,8 +70,9 @@ struct OutfitResultView: View {
 
     private func toggleSaved() {
         if let savedID = app.savedOutfitID {
-            let descriptor = FetchDescriptor<Outfit>()
-            if let existing = try? context.fetch(descriptor).first(where: { $0.persistentModelID == savedID }) {
+            // Straight to the one row by id, rather than fetching every saved
+            // outfit to find it.
+            if let existing = context.registeredModel(for: savedID) as Outfit? {
                 context.delete(existing)
                 try? context.save()
             }
@@ -95,17 +96,14 @@ struct OutfitResultView: View {
 
 // MARK: - No match
 
-/// The closet is missing whole essential categories, so no complete look can
-/// be built. Offers to add the missing kind, or to show what does fit.
+/// Nothing in the closet covers some part of the body, so no complete look
+/// can be built. Offers to add the missing kind, or to show what does fit.
 struct NoMatchView: View {
     let onRegenerate: () -> Void
 
     @Environment(AppState.self) private var app
-    @Environment(UserSettings.self) private var settings
     @Environment(WeatherService.self) private var weather
     @Environment(\.theme) private var theme
-
-    @Query private var items: [ClothingItem]
 
     var body: some View {
         VStack(spacing: 14) {
@@ -158,8 +156,9 @@ struct NoMatchView: View {
         let temperature = weather.snapshot.map { "\(Int($0.temperature.rounded()))°C" } ?? "today"
         switch app.missingCategories.count {
         case 0:
-            // The model declined to complete the look without naming a gap.
-            return "There is no complete outfit to build from this closet for \(temperature)."
+            // Only an empty closet gets here: every other no-match names the
+            // part of the body nothing covers.
+            return "Your closet is empty, so there is nothing to build a look from yet."
         case 1:
             return "Your closet has nothing in \(app.missingCategories[0].label.lowercased()), so there is no complete outfit to build for \(temperature)."
         default:

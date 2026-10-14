@@ -26,7 +26,7 @@ Fit Check has no hand-written styling rules to fall back on, so **Apple Intellig
 
 ### 📱 App Structure
 
-1. **Fit Check:** The daily control center. Shows the current weather, the recommended outfit of the day as a collage, and quick actions (`Worn Today`, `Regenerate`, `Save to Favorites`).
+1. **Fit Check:** The daily control center. Shows the current weather, the recommended outfit of the day as a collage, and two actions: `Skip` for another look and the heart to save it. Wears are recorded from a garment's detail sheet ("Wore it today") or by swiping a saved look in Outfits.
 2. **Closet:** Your garments as a grid or a list, with category filters and details. Press and hold one to start selecting, drag on to pick more.
 3. **Outfits:** The looks you saved. Swipe a card left to delete it.
 4. **Settings:** Customize themes (Light/Dark), morning reminder notifications, and AI settings (e.g. cold sensitivity).

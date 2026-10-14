@@ -46,6 +46,15 @@ struct OutfitsView: View {
                     .listRowInsets(EdgeInsets(top: 6, leading: 20, bottom: 6, trailing: 20))
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
+                    // Wearing a saved look is the natural moment to record
+                    // it — and the record is what keeps the stylist from
+                    // suggesting the same pieces again tomorrow.
+                    .swipeActions(edge: .leading) {
+                        Button("Wore it", systemImage: "checkmark") {
+                            markWorn(outfit)
+                        }
+                        .tint(Theme.green)
+                    }
                     .swipeActions(edge: .trailing) {
                         Button("Delete", systemImage: "trash", role: .destructive) {
                             delete(outfit)
@@ -76,6 +85,13 @@ struct OutfitsView: View {
         }
         .padding(.top, 60)
         .frame(maxWidth: .infinity)
+    }
+
+    private func markWorn(_ outfit: Outfit) {
+        let now = Date.now
+        for item in outfit.items { item.markWorn(on: now) }
+        try? (outfit.modelContext ?? context).save()
+        app.showToast(.success, "Marked as worn", outfit.name)
     }
 
     private func delete(_ outfit: Outfit) {

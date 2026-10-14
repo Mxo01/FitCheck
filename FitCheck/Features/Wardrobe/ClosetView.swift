@@ -21,6 +21,10 @@ struct ClosetView: View {
         return items.filter { $0.category == filter }
     }
 
+    private var visibleIDs: Set<PersistentIdentifier> {
+        Set(visibleItems.map(\.persistentModelID))
+    }
+
     var body: some View {
         @Bindable var app = app
 
@@ -34,6 +38,14 @@ struct ClosetView: View {
         // scrolling, and leaving the pan enabled made the list slide away
         // under the drag instead of picking up rows.
         .scrollDisabled(holdInProgress)
+        // Selection only ever covers what is on screen. Switching the filter
+        // mid-selection used to keep the hidden garments selected, and
+        // "Delete" took them too.
+        .onChange(of: app.filter) {
+            guard app.isSelecting else { return }
+            let visible = visibleIDs
+            app.selectedIDs.formIntersection(visible)
+        }
         .sensoryFeedback(.selection, trigger: app.isSelecting)
         // Lives here rather than at the root: it only belongs to this tab, and
         // the system tab bar already reserves the space beneath it.
@@ -252,7 +264,7 @@ struct ClosetView: View {
     /// in selection mode with nothing selected would make the gesture feel
     /// like it half-worked.
     private func beginSelecting(at point: CGPoint) {
-        guard let id = cellFrames.item(at: point) else { return }
+        guard let id = cellFrames.item(at: point, among: visibleIDs) else { return }
         holdInProgress = true
         withAnimation(.snappy) {
             app.isSelecting = true
@@ -263,7 +275,7 @@ struct ClosetView: View {
     /// The drag only ever adds. Toggling would make a finger that wanders back
     /// over its own trail undo the selection it just made.
     private func extendSelection(to point: CGPoint) {
-        guard app.isSelecting, let id = cellFrames.item(at: point) else { return }
+        guard app.isSelecting, let id = cellFrames.item(at: point, among: visibleIDs) else { return }
         app.selectedIDs.insert(id)
     }
 
