@@ -72,6 +72,12 @@ enum ClassificationError: LocalizedError {
     }
 
     var code: String { "ai_unavailable" }
+
+    var reason: ModelUnavailability {
+        switch self {
+        case .modelUnavailable(let reason): reason
+        }
+    }
 }
 
 /// Describes a photographed garment: what it is, what it covers, how warm,
@@ -90,22 +96,8 @@ enum ClassificationError: LocalizedError {
 struct GarmentClassifier {
 
     static func classify(cutout: UIImage, original: UIImage) async throws -> GarmentCandidate {
-        switch SystemLanguageModel.default.availability {
-        case .available:
-            break
-        case .unavailable(let reason):
-            switch reason {
-            case .deviceNotEligible:
-                throw ClassificationError.modelUnavailable(.deviceNotEligible)
-            case .appleIntelligenceNotEnabled:
-                throw ClassificationError.modelUnavailable(.notEnabled)
-            case .modelNotReady:
-                throw ClassificationError.modelUnavailable(.modelNotReady)
-            @unknown default:
-                throw ClassificationError.modelUnavailable(
-                    .failed("Apple Intelligence isn't available right now.")
-                )
-            }
+        if let reason = ModelUnavailability.current {
+            throw ClassificationError.modelUnavailable(reason)
         }
 
         let labels = await visionLabels(for: cutout)
@@ -124,6 +116,10 @@ struct GarmentClassifier {
             return candidate(from: response.content, cutout: cutout, original: original)
         } catch let error as LanguageModelSession.GenerationError {
             throw ClassificationError.modelUnavailable(ModelUnavailability(error))
+        } catch is CancellationError {
+            // The user backed out. Not a model failure, and not something to
+            // put an error screen in front of them for.
+            throw CancellationError()
         } catch {
             throw ClassificationError.modelUnavailable(
                 .failed("Apple Intelligence couldn't finish this. Try again.")
@@ -207,13 +203,14 @@ struct GarmentClassifier {
         // The guides pin both enums to known raw values; the fallbacks are for
         // a schema and an enum that drift apart in some future edit, not for
         // anything the model can do today.
-        GarmentCandidate(
+        let category = ClothingCategory(rawValue: description.category) ?? .tops
+        return GarmentCandidate(
             name: description.name.trimmingCharacters(in: .whitespacesAndNewlines),
-            category: ClothingCategory(rawValue: description.category) ?? .tops,
+            category: category,
             warmth: Warmth(rawValue: description.warmth) ?? .allSeason,
             season: Season(rawValue: description.season) ?? .yearRound,
-            bodyArea: BodyArea(rawValue: description.bodyArea) ?? .upperBody,
-            role: GarmentRole(rawValue: description.role) ?? .essential,
+            bodyArea: BodyArea(rawValue: description.bodyArea) ?? category.typicalBodyArea,
+            role: GarmentRole(rawValue: description.role) ?? category.typicalRole,
             colours: description.colours.trimmingCharacters(in: .whitespacesAndNewlines),
             cutout: cutout,
             original: original

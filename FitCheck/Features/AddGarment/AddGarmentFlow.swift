@@ -12,6 +12,10 @@ struct AddGarmentFlow: View {
     @State private var camera = CameraController()
     @State private var pickerItem: PhotosPickerItem?
     @State private var lastCapture: UIImage?
+    /// The cut-out from the last capture, when segmentation got that far.
+    /// Kept so a description failure doesn't cost the user a cut-out that
+    /// already worked.
+    @State private var lastCutout: UIImage?
 
     var body: some View {
         ZStack {
@@ -24,6 +28,8 @@ struct AddGarmentFlow: View {
                     onCancel: askDiscard
                 )
             case .processing:
+                // Leaving `.processing` is what tells the running pass its
+                // result is no longer wanted; see `isStillProcessing`.
                 ProcessingView(onCancel: { app.addFlow = .camera })
             case .review:
                 if let candidate = app.candidate {
@@ -34,9 +40,11 @@ struct AddGarmentFlow: View {
                         onDiscard: askDiscard
                     )
                 }
-            case .failed(let code):
+            case .failed(let code, let reason):
                 CaptureErrorView(
                     code: code,
+                    modelReason: reason,
+                    hasCutout: lastCutout != nil,
                     onRetake: { app.addFlow = .camera },
                     onKeepOriginal: keepOriginal,
                     onCancel: askDiscard
@@ -47,11 +55,21 @@ struct AddGarmentFlow: View {
         }
         .confirmationLayer()
         .task(id: app.addFlow) {
-            if app.addFlow == .camera { await camera.start() }
+            // The session only runs while the viewfinder is on screen. Left
+            // running through processing and review, it kept the camera — and
+            // the green in-use indicator — live behind screens that show none.
+            if app.addFlow == .camera {
+                await camera.start()
+            } else {
+                camera.stop()
+            }
         }
         .onDisappear { camera.stop() }
         .onChange(of: pickerItem) { _, item in
             guard let item else { return }
+            // Cleared straight away so picking the same photo again — after a
+            // retake, say — is still a change the picker reports.
+            pickerItem = nil
             Task { await loadFromLibrary(item) }
         }
     }
@@ -59,10 +77,15 @@ struct AddGarmentFlow: View {
     // MARK: Capture
 
     private func shoot() {
+        // A second tap while the first shot is in flight would start a second
+        // capture over the first one's continuation.
+        guard !camera.isCapturing else { return }
         Task {
             do {
                 let photo = try await camera.capture()
                 await process(photo)
+            } catch is CancellationError {
+                return
             } catch {
                 lastCapture = nil
                 app.addFlow = .failed(code: "capture_failed")
@@ -83,51 +106,72 @@ struct AddGarmentFlow: View {
     /// stage completes.
     private func process(_ photo: UIImage) async {
         lastCapture = photo
+        lastCutout = nil
         app.processingStep = 0
         app.addFlow = .processing
 
         do {
             let cutout = try await GarmentSegmenter.segment(photo)
+            guard isStillProcessing(photo) else { return }
+            lastCutout = cutout
             app.processingStep = 2
 
             let candidate = try await GarmentClassifier.classify(cutout: cutout, original: photo)
+            guard isStillProcessing(photo) else { return }
             app.processingStep = 3
 
             // Let the final tick render before switching screens.
             try? await Task.sleep(for: .milliseconds(280))
+            guard isStillProcessing(photo) else { return }
             app.candidate = candidate
             app.processingStep = 4
             app.addFlow = .review
         } catch let error as SegmentationError {
+            guard isStillProcessing(photo) else { return }
             app.addFlow = .failed(code: error.code)
         } catch let error as ClassificationError {
-            // The cut-out worked; only the description didn't. "Keep original
-            // photo" still leads to the review screen, where every field is
-            // editable by hand.
-            app.addFlow = .failed(code: error.code)
+            guard isStillProcessing(photo) else { return }
+            // The cut-out worked; only the description didn't. The error
+            // screen offers to keep it and label the garment by hand.
+            app.addFlow = .failed(code: error.code, reason: error.reason)
         } catch {
+            guard isStillProcessing(photo) else { return }
             app.addFlow = .failed(code: "processing_failed")
         }
     }
 
-    /// The escape hatch when Vision can't isolate the garment: keep the
-    /// untouched photo and let the user label it by hand.
+    /// Whether this photo's pass still owns the screen.
+    ///
+    /// Cancel, retake and discard all move the flow on while Vision and the
+    /// model are still working, and nothing stops that work. Without this the
+    /// abandoned pass landed afterwards and dragged the user from the
+    /// viewfinder into the review — or the error screen — of a photo they had
+    /// just cancelled.
+    private func isStillProcessing(_ photo: UIImage) -> Bool {
+        app.addFlow == .processing && lastCapture === photo
+    }
+
+    /// The escape hatch when processing fails: keep what there is and let the
+    /// user label it by hand. That is the untouched photo when Vision couldn't
+    /// isolate the garment, and the cut-out too when only the description
+    /// failed.
     private func keepOriginal() {
         guard let photo = lastCapture else {
             app.addFlow = .camera
             return
         }
+        let category = ClothingCategory.tops
         app.candidate = GarmentCandidate(
             name: "New Garment",
-            category: .tops,
+            category: category,
             warmth: .allSeason,
             season: .yearRound,
-            bodyArea: .upperBody,
-            role: .essential,
+            bodyArea: category.typicalBodyArea,
+            role: category.typicalRole,
             // Left blank on purpose: naming a colour is the model's job, and
             // it is the model that just failed. The user fills this in.
             colours: "",
-            cutout: nil,
+            cutout: lastCutout,
             original: photo
         )
         app.addFlow = .review
@@ -154,7 +198,11 @@ struct AddGarmentFlow: View {
             bodyArea: candidate.bodyArea,
             role: candidate.role,
             colours: candidate.colours,
-            imageData: cutoutData ?? originalData,
+            // Only a cut-out goes here. The original already has its own
+            // field, which `displayImageData` falls back to; copying it in as
+            // well stored every hand-labelled photo twice and put JPEG bytes
+            // where the export expects a PNG.
+            imageData: cutoutData,
             originalImageData: originalData
         )
         context.insert(item)
@@ -187,6 +235,7 @@ struct AddGarmentFlow: View {
         app.addFlow = nil
         app.candidate = nil
         lastCapture = nil
+        lastCutout = nil
     }
 }
 
@@ -291,7 +340,9 @@ struct CaptureView: View {
                         }
                 }
                 .buttonStyle(.plain)
-                .disabled({ if case .authorised = camera.status { false } else { true } }())
+                .disabled({
+                    if case .authorised = camera.status { camera.isCapturing } else { true }
+                }())
 
                 Spacer()
 

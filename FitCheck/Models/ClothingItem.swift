@@ -14,13 +14,17 @@ final class ClothingItem {
     var colours: String
 
     /// Everything below is read off the photograph by Apple Intelligence and
-    /// then editable by hand. Defaults are declared so an existing store
-    /// migrates without a version plan — SwiftData needs a value for a new
-    /// non-optional attribute, and a garment saved before these existed reads
-    /// as the neutral choice rather than failing to load.
-    var seasonRaw: String = Season.yearRound.rawValue
-    var bodyAreaRaw: String = BodyArea.upperBody.rawValue
-    var roleRaw: String = GarmentRole.essential.rawValue
+    /// then editable by hand.
+    ///
+    /// Optional so an existing store migrates without a version plan, and so
+    /// a garment saved before these existed is *recognisably* unset. A fixed
+    /// default could not be told apart from a real reading: every migrated
+    /// pair of shoes used to come back as an essential that covers the upper
+    /// body, and the stylist is told to trust these columns over the category.
+    /// Unset reads as what the category implies instead.
+    var seasonRaw: String?
+    var bodyAreaRaw: String?
+    var roleRaw: String?
 
     /// Photos are large blobs; keeping them out of the row keeps closet
     /// queries from dragging every image into memory.
@@ -35,9 +39,9 @@ final class ClothingItem {
         name: String,
         category: ClothingCategory,
         warmth: Warmth,
-        season: Season = .yearRound,
-        bodyArea: BodyArea = .upperBody,
-        role: GarmentRole = .essential,
+        season: Season? = nil,
+        bodyArea: BodyArea? = nil,
+        role: GarmentRole? = nil,
         colours: String = "",
         imageData: Data? = nil,
         originalImageData: Data? = nil,
@@ -48,9 +52,9 @@ final class ClothingItem {
         self.name = name
         self.categoryRaw = category.rawValue
         self.warmthRaw = warmth.rawValue
-        self.seasonRaw = season.rawValue
-        self.bodyAreaRaw = bodyArea.rawValue
-        self.roleRaw = role.rawValue
+        self.seasonRaw = season?.rawValue
+        self.bodyAreaRaw = bodyArea?.rawValue
+        self.roleRaw = role?.rawValue
         self.colours = colours
         self.imageData = imageData
         self.originalImageData = originalImageData
@@ -73,12 +77,12 @@ final class ClothingItem {
     }
 
     var season: Season {
-        get { Season(rawValue: seasonRaw) ?? .yearRound }
+        get { seasonRaw.flatMap(Season.init(rawValue:)) ?? .yearRound }
         set { seasonRaw = newValue.rawValue }
     }
 
     var bodyArea: BodyArea {
-        get { BodyArea(rawValue: bodyAreaRaw) ?? .upperBody }
+        get { bodyAreaRaw.flatMap(BodyArea.init(rawValue:)) ?? category.typicalBodyArea }
         set { bodyAreaRaw = newValue.rawValue }
     }
 
@@ -89,8 +93,11 @@ final class ClothingItem {
     /// `switch` over `ClothingCategory`, which meant the app decided that a
     /// waistcoat was an accessory before anything had looked at it — and made
     /// the answer the same for every garment in a category.
+    ///
+    /// A garment saved before roles existed has none recorded, and reads as
+    /// what its category usually is until someone corrects it.
     var role: GarmentRole {
-        get { GarmentRole(rawValue: roleRaw) ?? .essential }
+        get { roleRaw.flatMap(GarmentRole.init(rawValue:)) ?? category.typicalRole }
         set { roleRaw = newValue.rawValue }
     }
 
@@ -121,9 +128,25 @@ final class ClothingItem {
 
     /// How many days since this was last worn, used to bias generation away
     /// from garments worn recently. `nil` means never worn.
+    ///
+    /// Counted in calendar days, the way `lastWornLabel` reads them. Counting
+    /// 24-hour periods called a garment worn at 22:00 last night "worn today"
+    /// at 09:00 this morning.
     var daysSinceWorn: Int? {
         guard let lastWornDate else { return nil }
-        return Calendar.current.dateComponents([.day], from: lastWornDate, to: .now).day
+        let calendar = Calendar.current
+        return calendar.dateComponents(
+            [.day],
+            from: calendar.startOfDay(for: lastWornDate),
+            to: calendar.startOfDay(for: .now)
+        ).day
+    }
+
+    /// Records a wear. Feeds the recency the stylist reads, and the history
+    /// Settings can reset.
+    func markWorn(on date: Date = .now) {
+        wornCount += 1
+        lastWornDate = date
     }
 }
 
@@ -152,6 +175,32 @@ enum ClothingCategory: String, Codable, CaseIterable, Identifiable, Sendable {
     /// front. This is z-order for a picture, not a judgement about what to
     /// wear: anything outside the list is drawn after it rather than dropped.
     static let layeringOrder: [ClothingCategory] = [.outerwear, .tops, .bottoms, .shoes]
+
+    /// What a garment of this kind usually covers. Only a starting point — for
+    /// a garment with nothing recorded, or a capture the model couldn't read —
+    /// never a substitute for what the model or the wearer said.
+    var typicalBodyArea: BodyArea {
+        switch self {
+        case .outerwear, .tops: .upperBody
+        case .bottoms: .lowerBody
+        case .shoes, .socks: .feet
+        case .hats: .head
+        case .scarves: .neck
+        case .glasses: .eyes
+        case .jewellery: .hands
+        case .belts: .waist
+        }
+    }
+
+    /// What a garment of this kind usually contributes. Same caveat as
+    /// `typicalBodyArea`: a fallback, not a rule.
+    var typicalRole: GarmentRole {
+        switch self {
+        case .tops, .bottoms, .shoes: .essential
+        case .outerwear: .layer
+        case .hats, .scarves, .glasses, .jewellery, .belts, .socks: .accessory
+        }
+    }
 }
 
 // MARK: - Warmth

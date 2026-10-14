@@ -13,6 +13,7 @@ struct RootView: View {
     @State private var app = AppState()
     @State private var settings = UserSettings(defaults: .forCurrentRun)
     @State private var weather = WeatherService()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         // `preferredColorScheme` is applied *here*, and the palette is derived
@@ -25,6 +26,30 @@ struct RootView: View {
             .environment(weather)
             .preferredColorScheme(settings.appearance.colorScheme)
             .task { await weather.refresh() }
+            // Back from Settings with location just allowed, or after a few
+            // hours away: the reading from launch is missing or stale, and
+            // nothing else would ever fetch it again.
+            .onChange(of: scenePhase) { _, phase in
+                guard phase == .active else { return }
+                if weather.snapshot == nil || weather.snapshot?.isStale == true {
+                    Task { await weather.refresh() }
+                }
+            }
+            // Keeps the scheduled reminder in step with the setting. Quietly:
+            // a launch never prompts for notifications on its own.
+            .task(id: reminderKey) {
+                guard !FitCheckApp.isUITesting else { return }
+                await ReminderScheduler.sync(
+                    enabled: settings.morningReminderEnabled,
+                    minutes: settings.reminderMinutes,
+                    asking: false
+                )
+            }
+    }
+
+    /// Changes whenever the reminder should be rescheduled.
+    private var reminderKey: Int {
+        settings.morningReminderEnabled ? settings.reminderMinutes : -1
     }
 }
 
@@ -103,7 +128,8 @@ private struct AppContent: View {
                     .padding(.horizontal, 20)
             }
         }
-        .confirmationLayer()
+        // The add flow hosts its own while it is up.
+        .confirmationLayer(isActive: app.addFlow == nil)
         .fullScreenCover(isPresented: .init(
             get: { app.addFlow != nil },
             set: { if !$0 { app.addFlow = nil } }
@@ -172,7 +198,7 @@ private struct AppContent: View {
             message: "“\(name)” will be removed from your closet. Saved outfits using it will lose this piece.",
             action: "Delete Garment"
         ) {
-            app.detailItem = nil
+            app.forget([item.persistentModelID])
             context.delete(item)
             try? context.save()
             app.showToast(.success, "Garment deleted", name)
@@ -283,6 +309,7 @@ struct SelectionToolbar: View {
             message: "\(count) garment\(count == 1 ? "" : "s") will be removed from your closet. Saved outfits using them will lose those pieces.",
             action: "Delete \(count)"
         ) {
+            app.forget(Set(doomed.map(\.persistentModelID)))
             for item in doomed { context.delete(item) }
             try? context.save()
             app.selectedIDs = []

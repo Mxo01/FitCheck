@@ -9,6 +9,8 @@ final class CameraController: NSObject {
     enum Status { case idle, authorised, denied, failed(String) }
 
     private(set) var status: Status = .idle
+    /// True from the shutter press until the photo (or its error) arrives.
+    private(set) var isCapturing = false
 
     /// `AVCaptureSession` is internally synchronised but not `Sendable`.
     /// AVFoundation's own contract is that configuration and start/stop happen
@@ -45,7 +47,11 @@ final class CameraController: NSObject {
     }
 
     func capture() async throws -> UIImage {
-        try await withCheckedThrowingContinuation { continuation in
+        // One shot at a time. A second capture used to overwrite the first's
+        // continuation, which then never resumed: its task hung for good.
+        guard captureContinuation == nil else { throw CancellationError() }
+        isCapturing = true
+        return try await withCheckedThrowingContinuation { continuation in
             captureContinuation = continuation
             let settings = AVCapturePhotoSettings()
             settings.flashMode = .auto
@@ -95,6 +101,7 @@ final class CameraController: NSObject {
     private func finish(_ result: Result<UIImage, Error>) {
         guard let continuation = captureContinuation else { return }
         captureContinuation = nil
+        isCapturing = false
         continuation.resume(with: result)
     }
 }

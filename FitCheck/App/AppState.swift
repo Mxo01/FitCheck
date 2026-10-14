@@ -22,7 +22,10 @@ final class AppState {
         case camera
         case processing
         case review
-        case failed(code: String)
+        /// `reason` is set when Apple Intelligence was the part that failed,
+        /// so the error screen can say which of its failures this was rather
+        /// than sending everyone to Settings.
+        case failed(code: String, reason: ModelUnavailability? = nil)
     }
 
     enum Tab { case home, closet, outfits, settings }
@@ -127,6 +130,12 @@ final class AppState {
             excluding: Set(currentOutfit.map(\.persistentModelID))
         )
         let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.persistentModelID, $0) })
+        // A garment deleted while the model was thinking must not come back
+        // as part of the answer.
+        let live: (PersistentIdentifier) -> ClothingItem? = { id in
+            guard let item = byID[id], !item.isDeleted, item.modelContext != nil else { return nil }
+            return item
+        }
 
         generationTask = Task {
             // Advance the checklist while the model works, so the steps read
@@ -147,13 +156,13 @@ final class AppState {
             withAnimation(.snappy) {
                 switch outcome {
                 case .outfit(let ids, let reason):
-                    currentOutfit = ids.compactMap { byID[$0] }
+                    currentOutfit = ids.compactMap(live)
                     aiReason = reason
                     modelUnavailability = nil
                     homeState = .outfit
                 case .noMatch(let missing, let partial):
                     missingCategories = missing
-                    partialOutfit = partial.compactMap { byID[$0] }
+                    partialOutfit = partial.compactMap(live)
                     modelUnavailability = nil
                     homeState = .noMatch
                 case .unavailable(let reason):
@@ -161,6 +170,32 @@ final class AppState {
                     homeState = .unavailable
                 }
             }
+        }
+    }
+
+    /// Drops garments about to be deleted from everything the home tab holds.
+    ///
+    /// The look on screen and the partial look keep the models themselves,
+    /// and a SwiftData model read after its row is gone traps. Deleting a
+    /// garment from the closet while it was part of the current look left the
+    /// home tab one redraw away from a crash.
+    func forget(_ ids: Set<PersistentIdentifier>) {
+        guard !ids.isEmpty else { return }
+        let lookLosesAPiece = currentOutfit.contains { ids.contains($0.persistentModelID) }
+
+        currentOutfit.removeAll { ids.contains($0.persistentModelID) }
+        partialOutfit.removeAll { ids.contains($0.persistentModelID) }
+        if let detailItem, ids.contains(detailItem.persistentModelID) {
+            self.detailItem = nil
+        }
+
+        // A look that lost a piece is no longer the look that was generated;
+        // start again rather than show what is left of it as if it were whole.
+        if lookLosesAPiece, homeState == .outfit {
+            homeState = .composer
+            currentOutfit = []
+            aiReason = ""
+            savedOutfitID = nil
         }
     }
 

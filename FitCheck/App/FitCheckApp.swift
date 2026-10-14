@@ -24,6 +24,11 @@ struct FitCheckApp: App {
         ProcessInfo.processInfo.arguments.contains("-seedDemo")
     }
 
+    /// Built once. As a computed property it was a new container — and a
+    /// fresh open of the store, plus a seeding pass — every time SwiftUI
+    /// re-evaluated `body`.
+    private let container = Self.makeContainer()
+
     var body: some Scene {
         WindowGroup {
             RootView()
@@ -31,7 +36,7 @@ struct FitCheckApp: App {
         .modelContainer(container)
     }
 
-    private var container: ModelContainer {
+    private static func makeContainer() -> ModelContainer {
         let configuration = ModelConfiguration(isStoredInMemoryOnly: Self.isUITesting)
         // A failure here means the schema and the store disagree; there is no
         // sensible partial mode to fall back to.
@@ -67,7 +72,7 @@ struct FitCheckApp: App {
         return container
     }
 
-    private func isEmpty(_ container: ModelContainer) -> Bool {
+    private static func isEmpty(_ container: ModelContainer) -> Bool {
         let context = ModelContext(container)
         let count = try? context.fetchCount(FetchDescriptor<ClothingItem>())
         return (count ?? 0) == 0

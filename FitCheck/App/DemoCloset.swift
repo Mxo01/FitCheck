@@ -73,9 +73,11 @@ enum DemoCloset {
                 name: garment.name,
                 category: garment.category,
                 warmth: garment.warmth,
-                season: garment.season ?? .yearRound,
-                bodyArea: garment.bodyArea ?? .upperBody,
-                role: garment.role ?? .essential,
+                // Absent reads as what the category implies, not as one
+                // fixed answer for every garment.
+                season: garment.season,
+                bodyArea: garment.bodyArea,
+                role: garment.role,
                 colours: garment.colours,
                 imageData: cutout(named: garment.asset),
                 wornCount: garment.wornCount,

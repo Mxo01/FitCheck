@@ -161,7 +161,7 @@ struct ClothingItemTests {
     }
 }
 
-// MARK: - Warmth banding
+// MARK: - Outfit catalogue
 
 @Suite("Outfit catalogue")
 struct OutfitCatalogueTests {
@@ -274,6 +274,42 @@ struct OutfitCatalogueTests {
         #expect(catalogue.codes.count == 60)
     }
 
+    /// Cutting purely by age once left a closet with no shoes in the prompt
+    /// because its only pair was among the oldest garments.
+    @Test("The cap never drops the only garment for a part of the body")
+    func capKeepsEveryPartOfTheBody() throws {
+        let context = try makeContext()
+        // Newest first, as the home tab orders them: eighty tees, then the
+        // closet's only trousers and shoes at the very end.
+        let closet = (1...80).map { snapshot(context, "Tee \($0)", .tops, .light) }
+            + [
+                snapshot(context, "Old Chinos", .bottoms, .allSeason),
+                snapshot(context, "Old Boots", .shoes, .warm),
+            ]
+        let catalogue = OutfitGenerator.Catalogue(closet, limit: 60)
+        let described = catalogue.codes.compactMap { catalogue.garment(for: $0)?.name }
+
+        #expect(catalogue.describedCount == 60)
+        #expect(described.contains("Old Chinos"))
+        #expect(described.contains("Old Boots"))
+        #expect(catalogue.closetGaps.isEmpty)
+    }
+
+    @Test("A gap is read off the whole closet, not off the model")
+    func gapsComeFromTheCloset() throws {
+        let context = try makeContext()
+        let catalogue = OutfitGenerator.Catalogue(
+            [
+                snapshot(context, "White Tee", .tops, .light),
+                snapshot(context, "Blue Jeans", .bottoms, .allSeason),
+                // Socks sit on the feet but are an accessory: not shoes.
+                snapshot(context, "Wool Socks", .socks, .warm),
+            ],
+            limit: 60
+        )
+        #expect(catalogue.closetGaps == [.shoes])
+    }
+
     @Test("The schema builds for a real closet")
     func schemaBuilds() throws {
         let context = try makeContext()
@@ -321,12 +357,10 @@ struct OutfitOutcomeTests {
 
     private func answer(
         garments: [String],
-        missing: [String] = [],
         rationale: String = "A calm sentence about the weather."
     ) -> GeneratedContent {
         GeneratedContent(properties: [
             OutfitGenerator.Key.garments: garments,
-            OutfitGenerator.Key.missing: missing,
             OutfitGenerator.Key.rationale: rationale,
         ])
     }
@@ -359,7 +393,7 @@ struct OutfitOutcomeTests {
         let catalogue = OutfitGenerator.Catalogue(closet(context), limit: 60)
 
         let outcome = OutfitGenerator.outcome(
-            from: answer(garments: ["g01", "g01", "g02"]),
+            from: answer(garments: ["g01", "g01", "g02", "g03"]),
             catalogue: catalogue
         )
 
@@ -367,7 +401,7 @@ struct OutfitOutcomeTests {
             Issue.record("Expected an outfit, got \(outcome)")
             return
         }
-        #expect(ids.count == 2)
+        #expect(ids.count == 3)
     }
 
     /// Defence in depth: the schema should make this impossible, so if one
@@ -378,7 +412,7 @@ struct OutfitOutcomeTests {
         let catalogue = OutfitGenerator.Catalogue(closet(context), limit: 60)
 
         let outcome = OutfitGenerator.outcome(
-            from: answer(garments: ["g01", "g77"]),
+            from: answer(garments: ["g01", "g02", "g03", "g77"]),
             catalogue: catalogue
         )
 
@@ -386,18 +420,20 @@ struct OutfitOutcomeTests {
             Issue.record("Expected an outfit, got \(outcome)")
             return
         }
-        #expect(ids.count == 1)
+        #expect(ids.count == 3)
     }
 
-    /// The model names the gap and still says what it would wear, so "Show a
-    /// partial look" needs no second request.
-    @Test("A named gap yields noMatch, carrying the partial look with it")
+    /// The closet has no shoes, so no complete look exists — and the model
+    /// still said what it would wear, so "Show a partial look" needs no
+    /// second request.
+    @Test("A closet with a gap yields noMatch, carrying the partial look with it")
     func gapBecomesNoMatchWithPartial() throws {
         let context = try makeContext()
-        let catalogue = OutfitGenerator.Catalogue(closet(context), limit: 60)
+        let shoeless = Array(closet(context).prefix(2))
+        let catalogue = OutfitGenerator.Catalogue(shoeless, limit: 60)
 
         let outcome = OutfitGenerator.outcome(
-            from: answer(garments: ["g01", "g02"], missing: ["Shoes"]),
+            from: answer(garments: ["g01", "g02"]),
             catalogue: catalogue
         )
 
@@ -409,30 +445,57 @@ struct OutfitOutcomeTests {
         #expect(partial.count == 2)
     }
 
-    @Test("Choosing nothing is a no-match, not an empty outfit")
-    func emptyChoiceIsNoMatch() throws {
+    /// The closet can dress someone, so leaving the shoes out is the model
+    /// falling short. Shown as an outfit, it was a look with bare feet and a
+    /// confident rationale.
+    @Test("An incomplete choice from a complete closet is never shown as an outfit")
+    func incompleteChoiceIsNotAnOutfit() throws {
+        let context = try makeContext()
+        let catalogue = OutfitGenerator.Catalogue(closet(context), limit: 60)
+
+        let outcome = OutfitGenerator.outcome(
+            from: answer(garments: ["g01", "g02"]),
+            catalogue: catalogue
+        )
+
+        guard case .unavailable(let reason) = outcome else {
+            Issue.record("Expected a retryable failure, got \(outcome)")
+            return
+        }
+        #expect(reason.isRetryable)
+    }
+
+    @Test("Choosing nothing from a complete closet is a failed attempt, not an outfit")
+    func emptyChoiceIsNotAnOutfit() throws {
         let context = try makeContext()
         let catalogue = OutfitGenerator.Catalogue(closet(context), limit: 60)
 
         let outcome = OutfitGenerator.outcome(from: answer(garments: []), catalogue: catalogue)
 
-        guard case .noMatch = outcome else {
-            Issue.record("Expected noMatch, got \(outcome)")
+        guard case .unavailable = outcome else {
+            Issue.record("Expected a failed attempt, got \(outcome)")
             return
         }
     }
 
-    @Test("A category name the app doesn't know is ignored")
-    func unknownCategoryIsIgnored() throws {
+    @Test("A dress covers the upper and lower body at once")
+    @MainActor
+    func wholeBodyGarmentCompletesTheLook() throws {
         let context = try makeContext()
-        let catalogue = OutfitGenerator.Catalogue(closet(context), limit: 60)
+        let dress = ClothingItem(name: "Slip Dress", category: .tops, warmth: .light, bodyArea: .wholeBody)
+        let shoes = ClothingItem(name: "Loafers", category: .shoes, warmth: .allSeason)
+        context.insert(dress)
+        context.insert(shoes)
+        let catalogue = OutfitGenerator.Catalogue(
+            [GarmentSnapshot(dress), GarmentSnapshot(shoes)],
+            limit: 60
+        )
 
         let outcome = OutfitGenerator.outcome(
-            from: answer(garments: ["g01"], missing: ["Spacesuit"]),
+            from: answer(garments: ["g01", "g02"]),
             catalogue: catalogue
         )
 
-        // No recognised gap, so this reads as a look rather than a failure.
         guard case .outfit = outcome else {
             Issue.record("Expected an outfit, got \(outcome)")
             return
@@ -497,8 +560,8 @@ struct GenerationGuardTests {
             Issue.record("Expected noMatch, got \(outcome)")
             return
         }
-        // Nothing was asked, so nothing names a gap: which categories a look
-        // needs is the model's call, and it was never consulted.
+        // Checked before the model's availability: an empty closet asks for
+        // a garment on every device, rather than blaming Apple Intelligence.
         #expect(missing.isEmpty)
         #expect(partial.isEmpty)
     }
@@ -791,6 +854,38 @@ struct GarmentAttributeTests {
         #expect(item.season == .yearRound)
         #expect(item.bodyArea == .upperBody)
         #expect(item.role == .essential)
+    }
+
+    /// A fixed default made every garment saved before these fields existed
+    /// an essential that covers the upper body — shoes and scarves included —
+    /// and the stylist is told to trust these columns.
+    @Test("A garment with nothing recorded reads as what its category implies")
+    func unsetAttributesFollowTheCategory() throws {
+        let context = try makeContext()
+        let shoes = ClothingItem(name: "Old Boots", category: .shoes, warmth: .warm)
+        let scarf = ClothingItem(name: "Old Scarf", category: .scarves, warmth: .warm)
+        context.insert(shoes)
+        context.insert(scarf)
+
+        #expect(shoes.seasonRaw == nil)
+        #expect(shoes.bodyArea == .feet)
+        #expect(shoes.role == .essential)
+        #expect(scarf.bodyArea == .neck)
+        #expect(scarf.role == .accessory)
+    }
+
+    @Test("Days since worn count calendar days, not 24-hour periods")
+    func daysSinceWornIsCalendarDays() throws {
+        let calendar = Calendar.current
+        let lastNight = calendar.date(
+            byAdding: .minute, value: -1, to: calendar.startOfDay(for: .now)
+        )!
+        let item = ClothingItem(name: "Tee", category: .tops, warmth: .light, lastWornDate: lastNight)
+        #expect(item.daysSinceWorn == 1)
+
+        item.markWorn()
+        #expect(item.daysSinceWorn == 0)
+        #expect(item.wornCount == 1)
     }
 
     /// A saved look showed three tiles and silently lost the fourth, because

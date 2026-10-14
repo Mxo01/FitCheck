@@ -9,12 +9,30 @@ import SwiftData
 @MainActor
 @Observable
 final class CellFrames {
-    private var frames: [PersistentIdentifier: CGRect] = [:]
+    /// Each frame remembers which cell reported it. The grid and the list
+    /// draw the same garment under the same id, and when the layout flips the
+    /// new row reports before the old cell disappears — so a cell may only
+    /// withdraw a frame it still owns.
+    private var frames: [PersistentIdentifier: (frame: CGRect, owner: UUID)] = [:]
 
-    func record(_ id: PersistentIdentifier, _ frame: CGRect) { frames[id] = frame }
+    func record(_ id: PersistentIdentifier, _ frame: CGRect, owner: UUID) {
+        frames[id] = (frame, owner)
+    }
 
-    func item(at point: CGPoint) -> PersistentIdentifier? {
-        frames.first { $0.value.contains(point) }?.key
+    /// A cell that left the screen — scrolled out of the lazy grid, filtered
+    /// away, swapped for the other layout — stops reporting, so its last
+    /// frame has to go with it.
+    func forget(_ id: PersistentIdentifier, owner: UUID) {
+        if frames[id]?.owner == owner { frames[id] = nil }
+    }
+
+    /// The garment under `point`, among the ones actually on screen.
+    ///
+    /// `among` is the backstop for a frame that outlived its cell: a stale
+    /// rectangle overlapping a visible one let a hold select a garment the
+    /// user couldn't see — which "Delete" then deleted.
+    func item(at point: CGPoint, among visible: Set<PersistentIdentifier>) -> PersistentIdentifier? {
+        frames.first { visible.contains($0.key) && $0.value.frame.contains(point) }?.key
     }
 }
 
@@ -88,6 +106,7 @@ private struct SelectableCell: ViewModifier {
     let onTap: () -> Void
 
     @Environment(CellFrames.self) private var cellFrames
+    @State private var owner = UUID()
 
     func body(content: Content) -> some View {
         Button(action: onTap) { content }
@@ -95,8 +114,9 @@ private struct SelectableCell: ViewModifier {
             .onGeometryChange(for: CGRect.self) { proxy in
                 proxy.frame(in: .global)
             } action: { frame in
-                cellFrames.record(id, frame)
+                cellFrames.record(id, frame, owner: owner)
             }
+            .onDisappear { cellFrames.forget(id, owner: owner) }
     }
 }
 
@@ -223,6 +243,10 @@ struct SavedOutfitRow: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
+        // Read once: `orderedItems` walks the relationship, and indexing it
+        // per tile rebuilt the whole list eight times a row.
+        let ordered = outfit.orderedItems
+
         HStack(spacing: 14) {
             LazyVGrid(
                 columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 2),
@@ -230,9 +254,9 @@ struct SavedOutfitRow: View {
             ) {
                 ForEach(0..<4, id: \.self) { index in
                     Group {
-                        if index < outfit.orderedItems.count {
+                        if index < ordered.count {
                             GarmentThumbnail(
-                                item: outfit.orderedItems[index],
+                                item: ordered[index],
                                 cornerRadius: 9,
                                 showsCaption: false
                             )
@@ -277,6 +301,11 @@ struct ItemDetailSheet: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
+        // Every field the stylist reads is editable here. A garment saved
+        // before these fields existed, or one the model misread, had no way
+        // to be put right short of deleting it and photographing it again.
+        @Bindable var item = item
+
         VStack(spacing: 0) {
             HStack(alignment: .top, spacing: 16) {
                 GarmentThumbnail(item: item, cornerRadius: 20)
@@ -308,15 +337,35 @@ struct ItemDetailSheet: View {
             }
 
             InsetCard {
+                InsetRow(title: "Category") {
+                    picker(ClothingCategory.allCases, selection: $item.category, label: \.label)
+                }
                 InsetRow(title: "Warmth") {
-                    Text(item.warmth.label)
-                        .font(.system(size: 17))
-                        .foregroundStyle(theme.foregroundSecondary)
+                    picker(Warmth.allCases, selection: $item.warmth, label: \.label)
+                }
+                InsetRow(title: "Season") {
+                    picker(Season.allCases, selection: $item.season, label: \.label)
+                }
+                InsetRow(title: "Covers") {
+                    picker(BodyArea.allCases, selection: $item.bodyArea, label: \.label)
+                }
+                InsetRow(title: "Role") {
+                    picker(GarmentRole.allCases, selection: $item.role, label: \.label)
                 }
                 InsetRow(title: "Last worn", showsDivider: false) {
-                    Text(item.lastWornLabel)
-                        .font(.system(size: 17))
-                        .foregroundStyle(theme.foregroundSecondary)
+                    HStack(spacing: 10) {
+                        Text(item.lastWornLabel)
+                            .font(.system(size: 17))
+                            .foregroundStyle(theme.foregroundSecondary)
+                        // The only way a wear gets recorded. Without one, every
+                        // garment read "never worn" to the stylist forever.
+                        if item.lastWornLabel != "Today" {
+                            Button("Wore it today") { item.markWorn() }
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(Theme.blue)
+                                .buttonStyle(.plain)
+                        }
+                    }
                 }
             }
             .padding(.top, 18)
@@ -348,6 +397,23 @@ struct ItemDetailSheet: View {
         .reportingHeight(to: $measuredHeight)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(theme.cardSecondary)
+        // Edits land on the model as they're made; this makes sure they
+        // reach the store even if the app is closed before autosave runs.
+        .onDisappear { try? item.modelContext?.save() }
+    }
+
+    private func picker<Value: Hashable>(
+        _ values: [Value],
+        selection: Binding<Value>,
+        label: KeyPath<Value, String>
+    ) -> some View {
+        Picker("", selection: selection) {
+            ForEach(values, id: \.self) { value in
+                Text(value[keyPath: label]).tag(value)
+            }
+        }
+        .labelsHidden()
+        .tint(theme.foregroundSecondary)
     }
 
     private func badge(_ text: String) -> some View {

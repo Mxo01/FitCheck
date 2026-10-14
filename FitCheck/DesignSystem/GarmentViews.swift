@@ -14,7 +14,7 @@ struct GarmentThumbnail: View {
             RoundedRectangle(cornerRadius: cornerRadius)
                 .fill(theme.card)
 
-            if let data = item.displayImageData, let image = UIImage(data: data) {
+            if let image = GarmentImageCache.image(for: item) {
                 Image(uiImage: image)
                     .resizable()
                     .scaledToFit()
@@ -245,7 +245,7 @@ struct OutfitCollage: View {
                         Spacer(minLength: 0)
 
                         Group {
-                            if let data = item.displayImageData, let image = UIImage(data: data) {
+                            if let image = GarmentImageCache.image(for: item) {
                                 Image(uiImage: image)
                                     .resizable()
                                     .scaledToFit()
@@ -351,6 +351,12 @@ struct ToastView: View {
 /// the system above whatever is on screen, so the layering question disappears
 /// — along with the per-layer routing it needed.
 struct ConfirmationLayer: ViewModifier {
+    /// Whether this layer presents. Only the topmost one should: the root and
+    /// the add-garment cover both host a layer, and with both bound to the
+    /// same confirmation the covered root tried to present underneath — the
+    /// two-live-dialogs problem this type exists to avoid.
+    var isActive = true
+
     @Environment(AppState.self) private var app
 
     func body(content: Content) -> some View {
@@ -361,7 +367,7 @@ struct ConfirmationLayer: ViewModifier {
         content.alert(
             app.confirmation?.actionTitle ?? "",
             isPresented: Binding(
-                get: { app.confirmation != nil },
+                get: { isActive && app.confirmation != nil },
                 set: { if !$0 { app.confirmation = nil } }
             ),
             presenting: app.confirmation
@@ -379,7 +385,7 @@ struct ConfirmationLayer: ViewModifier {
 }
 
 extension View {
-    func confirmationLayer() -> some View {
-        modifier(ConfirmationLayer())
+    func confirmationLayer(isActive: Bool = true) -> some View {
+        modifier(ConfirmationLayer(isActive: isActive))
     }
 }

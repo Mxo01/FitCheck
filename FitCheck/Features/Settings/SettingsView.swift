@@ -10,6 +10,9 @@ struct SettingsView: View {
 
     @Query private var items: [ClothingItem]
 
+    /// The archive waiting to be handed on, presented in the share sheet.
+    @State private var exported: ExportedArchive?
+
     var body: some View {
         @Bindable var settings = settings
 
@@ -36,6 +39,18 @@ struct SettingsView: View {
                             Toggle("", isOn: $settings.morningReminderEnabled)
                                 .labelsHidden()
                                 .tint(Theme.green)
+                                .onChange(of: settings.morningReminderEnabled) { _, isOn in
+                                    // Switched on by hand: the moment to ask
+                                    // for permission properly.
+                                    guard isOn, !FitCheckApp.isUITesting else { return }
+                                    Task {
+                                        await ReminderScheduler.sync(
+                                            enabled: true,
+                                            minutes: settings.reminderMinutes,
+                                            asking: true
+                                        )
+                                    }
+                                }
                         }
                         InsetRow(title: "Time", showsDivider: false) {
                             // A wheel, not a cycling button: four taps to move
@@ -136,7 +151,7 @@ struct SettingsView: View {
                     }
                     .padding(.horizontal, 20)
 
-                    Text("Photos, garments and history stay on this iPhone. No account, no server. Export writes a ZIP with every cut-out PNG plus a JSON index. Only your rounded coordinates leave the device, to read the weather.")
+                    Text("Photos, garments and history stay on this iPhone. No account, no server. Export writes a ZIP with every garment photo plus a JSON index, and shares it wherever you choose. Only your rounded coordinates leave the device, to read the weather.")
                         .font(.system(size: 13))
                         .lineSpacing(2)
                         .foregroundStyle(theme.foregroundTertiary)
@@ -148,6 +163,10 @@ struct SettingsView: View {
             .padding(.bottom, 24)
         }
         .scrollIndicators(.hidden)
+        .sheet(item: $exported) { archive in
+            ShareSheet(items: [archive.url])
+                .presentationDetents([.medium, .large])
+        }
     }
 
     // MARK: Actions
@@ -156,8 +175,11 @@ struct SettingsView: View {
         app.showToast(.info, "Preparing export…", "Writing PNGs and index.json")
         Task {
             do {
-                let url = try await ClosetExporter.export(items: items)
-                app.showToast(.success, "Export ready", url.lastPathComponent)
+                // The archive is only useful once it leaves the sandbox, so
+                // the share sheet is the result — Save to Files, AirDrop, Mail.
+                // A toast naming a file in a temporary folder the user can't
+                // open was the whole of it before.
+                exported = ExportedArchive(url: try await ClosetExporter.export(items: items))
             } catch {
                 app.showToast(.error, "Export failed", error.localizedDescription)
             }
@@ -180,4 +202,22 @@ struct SettingsView: View {
             app.showToast(.success, "Worn history reset", "Suggestions start from scratch")
         }
     }
+}
+
+/// A finished export, identifiable so it can drive `sheet(item:)`.
+private struct ExportedArchive: Identifiable {
+    let url: URL
+    var id: URL { url }
+}
+
+/// The system share sheet. `ShareLink` needs the file before the tap; this
+/// presents one for a file that only exists once the export finishes.
+private struct ShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
