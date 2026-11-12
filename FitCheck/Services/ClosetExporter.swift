@@ -13,9 +13,10 @@ enum ClosetExporter {
         let name: String
         let category: String
         let warmth: String
-        let season: String
-        let covers: String
-        let role: String
+        /// `nil` when nothing was recorded for the garment.
+        let season: String?
+        let covers: String?
+        let role: String?
         let colours: String
         let wornCount: Int
         let lastWorn: String?
@@ -59,9 +60,9 @@ enum ClosetExporter {
                     name: item.name,
                     category: item.category.label,
                     warmth: item.warmth.label,
-                    season: item.season.label,
-                    covers: item.bodyArea.label,
-                    role: item.role.label,
+                    season: item.season?.label,
+                    covers: item.bodyArea?.label,
+                    role: item.role?.label,
                     colours: item.colours,
                     wornCount: item.wornCount,
                     lastWorn: item.lastWornDate?.ISO8601Format(),

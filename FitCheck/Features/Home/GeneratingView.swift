@@ -1,9 +1,15 @@
 import SwiftUI
 
-/// The loading state: an Apple Intelligence card with a per-layer checklist,
-/// plus the action buttons dimmed underneath so the layout doesn't jump when
-/// the result lands.
+/// The loading state: an Apple Intelligence card listing what the model is
+/// reading, plus the action buttons dimmed underneath so the layout doesn't
+/// jump when the result lands.
+///
+/// The rows are the real inputs, not progress. The model picks the whole look
+/// in one answer, so there are no steps to tick off — the old checklist ticked
+/// itself off on a timer, which was progress the app made up.
 struct GeneratingView: View {
+    let garmentCount: Int
+
     @Environment(AppState.self) private var app
     @Environment(WeatherService.self) private var weather
     @Environment(\.theme) private var theme
@@ -11,24 +17,19 @@ struct GeneratingView: View {
     var body: some View {
         VStack(spacing: 16) {
             VStack(spacing: 22) {
-                VStack(spacing: 4) {
-                    Text("Composing your look…")
+                VStack(spacing: 8) {
+                    ProgressView()
+                        .tint(Color(hex: 0x8B7BE8))
+                    Text("Apple Intelligence is styling…")
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(theme.foreground)
-                    Text(subtitle)
-                        .font(.system(size: 13))
-                        .multilineTextAlignment(.center)
-                        .foregroundStyle(theme.foregroundSecondary)
                 }
 
                 VStack(spacing: 9) {
-                    ForEach(Array(ClothingCategory.layeringOrder.enumerated()), id: \.element) { index, category in
-                        StepRow(
-                            label: category.label,
-                            state: state(for: index),
-                            value: value(for: index)
-                        )
-                    }
+                    InputRow(symbol: "text.bubble", label: "Request", value: request)
+                    InputRow(symbol: "clock", label: "When", value: Date.now.formatted(.dateTime.weekday(.wide).hour().minute()))
+                    InputRow(symbol: weather.effectiveSnapshot.symbolName, label: "Weather", value: conditions)
+                    InputRow(symbol: "hanger", label: "Closet", value: "\(garmentCount) garment\(garmentCount == 1 ? "" : "s")")
                 }
             }
             .padding(.horizontal, 26)
@@ -58,52 +59,36 @@ struct GeneratingView: View {
         }
     }
 
-    private var subtitle: String {
-        let conditions = weather.snapshot.map {
-            "\(Int($0.temperature.rounded()))°C and \($0.condition.lowercased()) skies"
-        } ?? "today's conditions"
-
-        let ask = app.query.trimmingCharacters(in: .whitespaces)
-        return ask.isEmpty
-            ? "Matching your closet to \(conditions)"
-            : "Reading “\(ask)” against \(conditions)"
+    private var request: String {
+        let ask = app.query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return ask.isEmpty ? "Anything" : ask
     }
 
-    private func state(for index: Int) -> StepRow.State {
-        if index < app.generationStep { .done }
-        else if index == app.generationStep { .active }
-        else { .pending }
-    }
-
-    /// No garment names here. The model picks the whole look in one answer,
-    /// so while it works there is nothing chosen to name — and reading
-    /// `currentOutfit` filled these rows with the look the user had just
-    /// skipped, presented as this round's picks.
-    private func value(for index: Int) -> String {
-        if index < app.generationStep { return "considered" }
-        return index == app.generationStep ? "choosing…" : ""
+    private var conditions: String {
+        weather.snapshot.map { "\($0.temperatureLabel) \($0.condition.lowercased())" } ?? "Unknown"
     }
 }
 
-/// One line of the generation checklist.
-struct StepRow: View {
-    enum State { case done, active, pending }
-
+/// One input the model is reading.
+private struct InputRow: View {
+    let symbol: String
     let label: String
-    let state: State
     let value: String
 
     @Environment(\.theme) private var theme
 
     var body: some View {
         HStack(spacing: 10) {
-            indicator
-                .frame(width: 16, height: 16)
+            Image(systemName: symbol)
+                .font(.system(size: 14))
+                .foregroundStyle(theme.foregroundSecondary)
+                .frame(width: 18)
 
             Text(label)
                 .font(.system(size: 14.5, weight: .medium))
                 .foregroundStyle(theme.foreground)
-                .frame(maxWidth: .infinity, alignment: .leading)
+
+            Spacer(minLength: 8)
 
             Text(value)
                 .font(.system(size: 13.5))
@@ -113,22 +98,5 @@ struct StepRow: View {
         .padding(.horizontal, 14)
         .frame(height: 38)
         .background(theme.fill, in: .rect(cornerRadius: 13))
-    }
-
-    @ViewBuilder
-    private var indicator: some View {
-        switch state {
-        case .done:
-            Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 16))
-                .foregroundStyle(.white, Theme.green)
-        case .active:
-            ProgressView()
-                .controlSize(.mini)
-                .tint(Color(hex: 0x8B7BE8))
-        case .pending:
-            Circle()
-                .strokeBorder(theme.foregroundTertiary.opacity(0.5), lineWidth: 2)
-        }
     }
 }

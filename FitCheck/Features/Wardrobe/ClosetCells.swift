@@ -416,6 +416,23 @@ struct ItemDetailSheet: View {
         .tint(theme.foregroundSecondary)
     }
 
+    /// For the attributes that may be unrecorded: "Not set" is a real choice,
+    /// and the stylist is told about it rather than handed a guess.
+    private func picker<Value: Hashable>(
+        _ values: [Value],
+        selection: Binding<Value?>,
+        label: KeyPath<Value, String>
+    ) -> some View {
+        Picker("", selection: selection) {
+            Text("Not set").tag(Value?.none)
+            ForEach(values, id: \.self) { value in
+                Text(value[keyPath: label]).tag(Optional(value))
+            }
+        }
+        .labelsHidden()
+        .tint(theme.foregroundSecondary)
+    }
+
     private func badge(_ text: String) -> some View {
         Text(text)
             .font(.system(size: 12.5, weight: .medium))

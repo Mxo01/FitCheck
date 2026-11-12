@@ -9,9 +9,10 @@ struct GarmentCandidate: Equatable {
     var name: String
     var category: ClothingCategory
     var warmth: Warmth
-    var season: Season
-    var bodyArea: BodyArea
-    var role: GarmentRole
+    /// `nil` when nobody has said; the stylist judges from the rest.
+    var season: Season?
+    var bodyArea: BodyArea?
+    var role: GarmentRole?
     var colours: String
     var cutout: UIImage?
     var original: UIImage?
@@ -113,7 +114,7 @@ struct GarmentClassifier {
                 // Two people photographing the same jumper should agree.
                 options: GenerationOptions(temperature: 0.3)
             )
-            return candidate(from: response.content, cutout: cutout, original: original)
+            return try candidate(from: response.content, cutout: cutout, original: original)
         } catch let error as LanguageModelSession.GenerationError {
             throw ClassificationError.modelUnavailable(ModelUnavailability(error))
         } catch is CancellationError {
@@ -199,18 +200,23 @@ struct GarmentClassifier {
         from description: GarmentDescription,
         cutout: UIImage,
         original: UIImage
-    ) -> GarmentCandidate {
-        // The guides pin both enums to known raw values; the fallbacks are for
-        // a schema and an enum that drift apart in some future edit, not for
-        // anything the model can do today.
-        let category = ClothingCategory(rawValue: description.category) ?? .tops
+    ) throws -> GarmentCandidate {
+        // The guides pin every enum to known raw values. An answer that still
+        // doesn't parse is reported as unreadable rather than replaced with an
+        // answer the app made up.
+        guard let category = ClothingCategory(rawValue: description.category),
+              let warmth = Warmth(rawValue: description.warmth) else {
+            throw ClassificationError.modelUnavailable(
+                .failed("Apple Intelligence answered with something Fit Check couldn't read. Try again.")
+            )
+        }
         return GarmentCandidate(
             name: description.name.trimmingCharacters(in: .whitespacesAndNewlines),
             category: category,
-            warmth: Warmth(rawValue: description.warmth) ?? .allSeason,
-            season: Season(rawValue: description.season) ?? .yearRound,
-            bodyArea: BodyArea(rawValue: description.bodyArea) ?? category.typicalBodyArea,
-            role: GarmentRole(rawValue: description.role) ?? category.typicalRole,
+            warmth: warmth,
+            season: Season(rawValue: description.season),
+            bodyArea: BodyArea(rawValue: description.bodyArea),
+            role: GarmentRole(rawValue: description.role),
             colours: description.colours.trimmingCharacters(in: .whitespacesAndNewlines),
             cutout: cutout,
             original: original

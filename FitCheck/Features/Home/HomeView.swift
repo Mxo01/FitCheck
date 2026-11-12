@@ -82,7 +82,7 @@ struct HomeView: View {
     }
 
     private var loadingLayout: some View {
-        resultLayout { GeneratingView() }
+        resultLayout { GeneratingView(garmentCount: items.count) }
     }
 
     // MARK: Actions

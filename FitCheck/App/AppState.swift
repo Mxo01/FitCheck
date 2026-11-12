@@ -11,6 +11,8 @@ final class AppState {
         case composer
         case loading
         case outfit
+        /// The model judged that the closet can't fully dress the wearer for
+        /// this. Its message says what is missing.
         case noMatch
         /// Apple Intelligence could not be reached. Fit Check builds every look
         /// with it and has no second path, so this is a terminal state rather
@@ -38,15 +40,15 @@ final class AppState {
     var homeState: HomeState = .composer
     var query = ""
     var currentOutfit: [ClothingItem] = []
+    /// The model's own words about the look: why it suits, or what is missing.
     var aiReason = ""
+    /// The model's name for the look, used when it is saved.
+    var lookTitle = ""
     var savedOutfitID: PersistentIdentifier?
-    var missingCategories: [ClothingCategory] = []
     /// What the model would wear anyway when it can't complete a look — backs
     /// "Show a partial look" without a second request.
     var partialOutfit: [ClothingItem] = []
     var modelUnavailability: ModelUnavailability?
-    /// Index of the layering step currently being decided, for the checklist.
-    var generationStep = 0
 
     // MARK: Closet
     enum Layout { case grid, list }
@@ -112,7 +114,6 @@ final class AppState {
         generationTask?.cancel()
         withAnimation(.snappy) {
             homeState = .loading
-            generationStep = 0
             savedOutfitID = nil
         }
 
@@ -138,33 +139,23 @@ final class AppState {
         }
 
         generationTask = Task {
-            // Advance the checklist while the model works, so the steps read
-            // as progress rather than decoration.
-            let ticker = Task {
-                for step in 1...3 {
-                    try? await Task.sleep(for: .milliseconds(550))
-                    guard !Task.isCancelled else { return }
-                    withAnimation(.snappy) { self.generationStep = step }
-                }
-            }
-
             let outcome = await OutfitGenerator.generate(request)
-
-            ticker.cancel()
             guard !Task.isCancelled else { return }
 
             withAnimation(.snappy) {
                 switch outcome {
-                case .outfit(let ids, let reason):
-                    currentOutfit = ids.compactMap(live)
-                    aiReason = reason
+                case .look(let look):
+                    aiReason = look.message
+                    lookTitle = look.title
                     modelUnavailability = nil
-                    homeState = .outfit
-                case .noMatch(let missing, let partial):
-                    missingCategories = missing
-                    partialOutfit = partial.compactMap(live)
-                    modelUnavailability = nil
-                    homeState = .noMatch
+                    // Complete or not is the model's call; this only routes it.
+                    if look.isComplete {
+                        currentOutfit = look.ids.compactMap(live)
+                        homeState = .outfit
+                    } else {
+                        partialOutfit = look.ids.compactMap(live)
+                        homeState = .noMatch
+                    }
                 case .unavailable(let reason):
                     modelUnavailability = reason
                     homeState = .unavailable
@@ -195,6 +186,7 @@ final class AppState {
             homeState = .composer
             currentOutfit = []
             aiReason = ""
+            lookTitle = ""
             savedOutfitID = nil
         }
     }
@@ -206,6 +198,7 @@ final class AppState {
         partialOutfit = []
         modelUnavailability = nil
         aiReason = ""
+        lookTitle = ""
         query = ""
         savedOutfitID = nil
     }

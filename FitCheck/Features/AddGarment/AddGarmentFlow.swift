@@ -160,14 +160,15 @@ struct AddGarmentFlow: View {
             app.addFlow = .camera
             return
         }
-        let category = ClothingCategory.tops
         app.candidate = GarmentCandidate(
             name: "New Garment",
-            category: category,
+            category: .tops,
             warmth: .allSeason,
-            season: .yearRound,
-            bodyArea: category.typicalBodyArea,
-            role: category.typicalRole,
+            // Left unset rather than guessed: the wearer can fill them in,
+            // and the stylist judges an unset garment from the rest.
+            season: nil,
+            bodyArea: nil,
+            role: nil,
             // Left blank on purpose: naming a colour is the model's job, and
             // it is the model that just failed. The user fills this in.
             colours: "",
