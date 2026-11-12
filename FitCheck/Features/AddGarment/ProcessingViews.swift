@@ -225,24 +225,27 @@ struct ReviewView: View {
                             }
                             InsetRow(title: "Season") {
                                 Picker("", selection: $edited.season) {
+                                    Text("Not set").tag(Season?.none)
                                     ForEach(Season.allCases) { season in
-                                        Text(season.label).tag(season)
+                                        Text(season.label).tag(Optional(season))
                                     }
                                 }
                                 .tint(theme.foregroundSecondary)
                             }
                             InsetRow(title: "Covers") {
                                 Picker("", selection: $edited.bodyArea) {
+                                    Text("Not set").tag(BodyArea?.none)
                                     ForEach(BodyArea.allCases) { area in
-                                        Text(area.label).tag(area)
+                                        Text(area.label).tag(Optional(area))
                                     }
                                 }
                                 .tint(theme.foregroundSecondary)
                             }
                             InsetRow(title: "Role") {
                                 Picker("", selection: $edited.role) {
+                                    Text("Not set").tag(GarmentRole?.none)
                                     ForEach(GarmentRole.allCases) { role in
-                                        Text(role.label).tag(role)
+                                        Text(role.label).tag(Optional(role))
                                     }
                                 }
                                 .tint(theme.foregroundSecondary)
@@ -261,14 +264,6 @@ struct ReviewView: View {
                     .padding(.bottom, 24)
                 }
                 .scrollIndicators(.hidden)
-                // Correcting the kind of garment carries what that kind
-                // usually covers and contributes with it. Left alone, turning
-                // a misread "Tops" into "Shoes" saved a pair of shoes that
-                // covers the upper body.
-                .onChange(of: edited.category) { old, new in
-                    if edited.bodyArea == old.typicalBodyArea { edited.bodyArea = new.typicalBodyArea }
-                    if edited.role == old.typicalRole { edited.role = new.typicalRole }
-                }
 
                 VStack(spacing: 10) {
                     AccentButton(title: "Add to Closet", systemImage: "checkmark") {

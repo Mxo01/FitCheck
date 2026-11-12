@@ -20,8 +20,8 @@ final class ClothingItem {
     /// a garment saved before these existed is *recognisably* unset. A fixed
     /// default could not be told apart from a real reading: every migrated
     /// pair of shoes used to come back as an essential that covers the upper
-    /// body, and the stylist is told to trust these columns over the category.
-    /// Unset reads as what the category implies instead.
+    /// body. Unset stays unset — the stylist is told so, and judges that
+    /// garment from its category and name.
     var seasonRaw: String?
     var bodyAreaRaw: String?
     var roleRaw: String?
@@ -76,14 +76,14 @@ final class ClothingItem {
         set { warmthRaw = newValue.rawValue }
     }
 
-    var season: Season {
-        get { seasonRaw.flatMap(Season.init(rawValue:)) ?? .yearRound }
-        set { seasonRaw = newValue.rawValue }
+    var season: Season? {
+        get { seasonRaw.flatMap(Season.init(rawValue:)) }
+        set { seasonRaw = newValue?.rawValue }
     }
 
-    var bodyArea: BodyArea {
-        get { bodyAreaRaw.flatMap(BodyArea.init(rawValue:)) ?? category.typicalBodyArea }
-        set { bodyAreaRaw = newValue.rawValue }
+    var bodyArea: BodyArea? {
+        get { bodyAreaRaw.flatMap(BodyArea.init(rawValue:)) }
+        set { bodyAreaRaw = newValue?.rawValue }
     }
 
     /// Whether a look needs one of these, may take one, or only reaches for it
@@ -93,15 +93,10 @@ final class ClothingItem {
     /// `switch` over `ClothingCategory`, which meant the app decided that a
     /// waistcoat was an accessory before anything had looked at it — and made
     /// the answer the same for every garment in a category.
-    ///
-    /// A garment saved before roles existed has none recorded, and reads as
-    /// what its category usually is until someone corrects it.
-    var role: GarmentRole {
-        get { roleRaw.flatMap(GarmentRole.init(rawValue:)) ?? category.typicalRole }
-        set { roleRaw = newValue.rawValue }
+    var role: GarmentRole? {
+        get { roleRaw.flatMap(GarmentRole.init(rawValue:)) }
+        set { roleRaw = newValue?.rawValue }
     }
-
-    var isAccessory: Bool { role == .accessory }
 
     /// The bytes to render for this garment: the cut-out when there is one,
     /// otherwise the untouched capture.
@@ -175,32 +170,6 @@ enum ClothingCategory: String, Codable, CaseIterable, Identifiable, Sendable {
     /// front. This is z-order for a picture, not a judgement about what to
     /// wear: anything outside the list is drawn after it rather than dropped.
     static let layeringOrder: [ClothingCategory] = [.outerwear, .tops, .bottoms, .shoes]
-
-    /// What a garment of this kind usually covers. Only a starting point — for
-    /// a garment with nothing recorded, or a capture the model couldn't read —
-    /// never a substitute for what the model or the wearer said.
-    var typicalBodyArea: BodyArea {
-        switch self {
-        case .outerwear, .tops: .upperBody
-        case .bottoms: .lowerBody
-        case .shoes, .socks: .feet
-        case .hats: .head
-        case .scarves: .neck
-        case .glasses: .eyes
-        case .jewellery: .hands
-        case .belts: .waist
-        }
-    }
-
-    /// What a garment of this kind usually contributes. Same caveat as
-    /// `typicalBodyArea`: a fallback, not a rule.
-    var typicalRole: GarmentRole {
-        switch self {
-        case .tops, .bottoms, .shoes: .essential
-        case .outerwear: .layer
-        case .hats, .scarves, .glasses, .jewellery, .belts, .socks: .accessory
-        }
-    }
 }
 
 // MARK: - Warmth

@@ -52,6 +52,11 @@ struct OutfitResultView: View {
                     .font(.system(size: 11, weight: .semibold))
                     .tracking(0.4)
                     .foregroundStyle(theme.foregroundTertiary)
+                if !app.lookTitle.isEmpty {
+                    Text(app.lookTitle)
+                        .font(.system(size: 15.5, weight: .semibold))
+                        .foregroundStyle(theme.foreground)
+                }
                 Text(app.aiReason)
                     .font(.system(size: 14.5))
                     .lineSpacing(2)
@@ -82,7 +87,7 @@ struct OutfitResultView: View {
         }
 
         let outfit = Outfit(
-            name: "Today's Look",
+            name: app.lookTitle.isEmpty ? "Today's Look" : app.lookTitle,
             weatherSummary: weather.snapshot?.summary ?? "",
             items: app.currentOutfit
         )
@@ -96,13 +101,13 @@ struct OutfitResultView: View {
 
 // MARK: - No match
 
-/// Nothing in the closet covers some part of the body, so no complete look
-/// can be built. Offers to add the missing kind, or to show what does fit.
+/// The model judged that the closet can't fully dress the wearer for this.
+/// Its own message says what is missing; the screen offers to add a garment,
+/// or to show the incomplete look it chose anyway.
 struct NoMatchView: View {
     let onRegenerate: () -> Void
 
     @Environment(AppState.self) private var app
-    @Environment(WeatherService.self) private var weather
     @Environment(\.theme) private var theme
 
     var body: some View {
@@ -114,23 +119,12 @@ struct NoMatchView: View {
                     Text("No full look for today")
                         .font(.system(size: 19, weight: .semibold))
                         .foregroundStyle(theme.foreground)
-                    Text(reason)
+                    Text(app.aiReason)
                         .font(.system(size: 14))
                         .lineSpacing(2)
                         .multilineTextAlignment(.center)
                         .foregroundStyle(theme.foregroundSecondary)
                         .fixedSize(horizontal: false, vertical: true)
-                }
-
-                HStack(spacing: 6) {
-                    ForEach(app.missingCategories) { category in
-                        Text("No \(category.label.lowercased())")
-                            .font(.system(size: 12.5, weight: .semibold))
-                            .foregroundStyle(theme.foregroundSecondary)
-                            .padding(.horizontal, 11)
-                            .frame(height: 26)
-                            .background(theme.fill, in: .rect(cornerRadius: 8))
-                    }
                 }
             }
             // No card around it. A glass panel frames *content* — a look, a
@@ -144,32 +138,12 @@ struct NoMatchView: View {
             Spacer(minLength: 16)
 
             VStack(spacing: 10) {
-                AccentButton(title: addTitle, systemImage: "plus") {
+                AccentButton(title: "Add a garment", systemImage: "plus") {
                     app.addFlow = .camera
                 }
                 GlassButton(title: "Show a partial look", action: showPartial)
             }
         }
-    }
-
-    private var reason: String {
-        let temperature = weather.snapshot.map { "\(Int($0.temperature.rounded()))°C" } ?? "today"
-        switch app.missingCategories.count {
-        case 0:
-            // Only an empty closet gets here: every other no-match names the
-            // part of the body nothing covers.
-            return "Your closet is empty, so there is nothing to build a look from yet."
-        case 1:
-            return "Your closet has nothing in \(app.missingCategories[0].label.lowercased()), so there is no complete outfit to build for \(temperature)."
-        default:
-            return "Your closet is missing whole categories, so there is no complete outfit to build for \(temperature)."
-        }
-    }
-
-    private var addTitle: String {
-        app.missingCategories.count == 1
-            ? "Add \(app.missingCategories[0].label.lowercased())"
-            : "Add a garment"
     }
 
     /// The model already handed back what it would wear despite the gap, so
@@ -183,13 +157,10 @@ struct NoMatchView: View {
             return
         }
 
-        let missing = app.missingCategories.map { $0.label.lowercased() }
-            .joined(separator: " or ")
+        // The model's message already says what the look lacks, so it goes
+        // along with the garments unchanged.
         withAnimation(.snappy) {
             app.currentOutfit = picks
-            app.aiReason = missing.isEmpty
-                ? "Partial look: this covers what your closet can."
-                : "Partial look: your closet has no \(missing), so this covers what it can."
             app.homeState = .outfit
         }
     }
