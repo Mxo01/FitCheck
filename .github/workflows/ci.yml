@@ -1,0 +1,91 @@
+name: CI
+
+# The project is generated, so every job regenerates it before building:
+# `FitCheck.xcodeproj` is not in the repository and must never be.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # A floor, not a goal: it exists so a change cannot quietly delete the
+  # covered logic. Most of what is uncovered is SwiftUI view bodies, which the
+  # unit target cannot reach — see the README.
+  MINIMUM_COVERAGE: 15
+
+jobs:
+  tests:
+    name: Unit Tests
+    # Xcode 26 ships the iOS 26 SDK, which the app's deployment target needs.
+    # macOS runners are billed at 10x on a private repository, hence the
+    # timeout and the single job.
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate the project
+        run: xcodegen generate
+
+      # The runner image's simulator list changes with the Xcode version, so
+      # the destination is resolved instead of hard-coded.
+      - name: Pick a simulator
+        id: simulator
+        run: |
+          udid=$(xcrun simctl list devices available --json | /usr/bin/python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          for runtime in sorted(devices, reverse=True):
+              for device in devices[runtime]:
+                  if device["name"].startswith("iPhone"):
+                      print(device["udid"])
+                      raise SystemExit
+          raise SystemExit("no available iPhone simulator")
+          ')
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+
+      - name: Run the unit tests
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project FitCheck.xcodeproj \
+            -scheme FitCheck \
+            -destination "id=${{ steps.simulator.outputs.udid }}" \
+            -enableCodeCoverage YES \
+            -resultBundlePath TestResults.xcresult \
+            test -only-testing:FitCheckTests
+
+      - name: Report coverage
+        if: always()
+        run: |
+          xcrun xccov view --report TestResults.xcresult || true
+
+      - name: Enforce the coverage floor
+        if: success()
+        run: |
+          xcrun xccov view --report --json TestResults.xcresult \
+            | /usr/bin/python3 -c '
+          import json, os, sys
+
+          minimum = float(os.environ["MINIMUM_COVERAGE"])
+          targets = {target["name"]: target["lineCoverage"] for target in json.load(sys.stdin)["targets"]}
+          coverage = targets["FitCheck.app"] * 100
+          print(f"FitCheck.app coverage: {coverage:.2f}% (floor {minimum:.0f}%)")
+          sys.exit(0 if coverage >= minimum else 1)
+          '
+
+      - name: Upload the test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: TestResults.xcresult
+          retention-days: 7
