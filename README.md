@@ -48,6 +48,76 @@ The model cannot suggest a garment you do not own. The schema for each request i
 
 ---
 
+### 🏗️ Architecture
+
+Four layers, each allowed to know only about the one below it. Views render, `AppState` decides what the UI shows, services hold the logic, models hold the data.
+
+```mermaid
+flowchart TB
+    subgraph app["App — composition root"]
+        FitCheckApp["FitCheckApp<br/>installs the SwiftData container"]
+        RootView["RootView<br/>four tabs + every overlay"]
+        AppState["AppState<br/>@Observable state machine"]
+    end
+
+    subgraph features["Features — SwiftUI only"]
+        Home["Home"]
+        Wardrobe["Wardrobe (Closet tab)"]
+        Outfits["Outfits"]
+        Settings["Settings"]
+        AddGarment["AddGarment<br/>capture → segment → review"]
+        Weather["Weather sheet"]
+    end
+
+    subgraph services["Services — logic, no view code"]
+        Segmenter["GarmentSegmenter<br/>Vision foreground mask"]
+        Classifier["GarmentClassifier<br/>Vision + Apple Intelligence"]
+        Generator["OutfitGenerator<br/>Apple Intelligence"]
+        Prompt["StylistPrompt<br/>prompt template"]
+        WeatherService["WeatherService<br/>CoreLocation + Open-Meteo"]
+        Exporter["ClosetExporter<br/>zip + index.json"]
+        Reminders["ReminderScheduler<br/>local notifications"]
+    end
+
+    subgraph data["Models — on device"]
+        ClothingItem["ClothingItem<br/>SwiftData"]
+        OutfitModel["Outfit<br/>SwiftData"]
+        UserSettings["UserSettings<br/>UserDefaults"]
+    end
+
+    FitCheckApp --> RootView
+    RootView --> features
+    features --> AppState
+    features --> services
+    AppState --> services
+    services --> data
+    AddGarment --> Segmenter --> Classifier
+    Home --> Generator --> Prompt
+    Weather --> WeatherService
+    Settings --> Exporter
+    Settings --> Reminders
+    WeatherService -.->|"the only network call:<br/>coordinate rounded to 2 decimals"| OpenMeteo[("Open-Meteo")]
+```
+
+Two rules keep the layers from bleeding into each other:
+
+* **Nothing outside `Features/` imports SwiftUI.** A decision that a view needs — which tab, whether the add flow is open, what the last error was — lives in [`AppState`](FitCheck/App/AppState.swift).
+* **SwiftData models never cross an `await`.** They are bound to their context and are not `Sendable`, so the caller takes a snapshot on the main actor (`GarmentSnapshot`, `WeatherSnapshot`) and the work happens on values.
+
+Where to change what:
+
+| You want to… | Change |
+| --- | --- |
+| Add or rename a garment attribute | [`ClothingItem`](FitCheck/Models/ClothingItem.swift), the schema in [`StylistPrompt`](FitCheck/Services/StylistPrompt.swift), and the index in [`ClosetExporter`](FitCheck/Services/ClosetExporter.swift) |
+| Change how a look is chosen | [`OutfitGenerator`](FitCheck/Services/OutfitGenerator.swift) and the prompt in [`StylistPrompt`](FitCheck/Services/StylistPrompt.swift) |
+| Change what the model is told about a garment | `GarmentSnapshot` in [`OutfitGenerator`](FitCheck/Services/OutfitGenerator.swift) |
+| Swap the weather provider | [`WeatherService`](FitCheck/Services/WeatherService.swift) — `WeatherSnapshot` is the seam the rest of the app reads |
+| Change the export format | [`ClosetExporter`](FitCheck/Services/ClosetExporter.swift) — bump `Index.version` and update its suite |
+| Add a screen | A folder under `FitCheck/Features/`, then `xcodegen generate` |
+| Restyle the app | [`Theme`](FitCheck/DesignSystem/Theme.swift) and [`GlassComponents`](FitCheck/DesignSystem/GlassComponents.swift) |
+
+---
+
 ### 🛠️ Tech Stack
 
 * **Platform:** iOS 26+ (iPhone only)
@@ -92,6 +162,21 @@ xcrun simctl launch booted com.mxo01.FitCheck -uiTesting -seedDemo
 ```
 
 Fills the closet from [`Mocks/`](Mocks/README.md) — 39 garments across every category — for screenshots and renders. Read only under that flag.
+
+---
+
+### 🧪 Tests and CI
+
+The unit tests use [Swift Testing](https://developer.apple.com/documentation/testing) and run against the real SwiftData stack in memory, with the network and Apple Intelligence kept out of the way:
+
+```bash
+xcodegen generate
+xcodebuild -project FitCheck.xcodeproj -scheme FitCheck \
+  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+  test -only-testing:FitCheckTests
+```
+
+`.github/workflows/ci.yml` runs the same command on a macOS runner for every pull request, prints the coverage report, and fails below **15%** of the app target. The floor is low because the unit target cannot reach SwiftUI view bodies: the logic files are expected to sit near 100% — `ClosetExporter` is checked by reading the archive it produces back — while `Features/` is exercised by the UI tests.
 
 ---
 
