@@ -32,6 +32,26 @@ final class AppState {
 
     enum Tab { case home, closet, outfits, settings }
 
+    // MARK: - Init
+
+    /// How long a toast stays up in the app: long enough to read a short line,
+    /// short enough not to sit over the tab bar.
+    static let defaultToastDuration = Duration.seconds(3.2)
+
+    /// The generator is the seam the state machine is reached through.
+    ///
+    /// It has no default on purpose: a default would be the live language-model
+    /// request, so every new call site — a test, a preview — would build one
+    /// without saying so. `toastDuration` keeps the production timing while
+    /// letting the dismissal task be driven without waiting it out.
+    init(
+        generator: any OutfitGenerating,
+        toastDuration: Duration = AppState.defaultToastDuration
+    ) {
+        self.generator = generator
+        self.toastDuration = toastDuration
+    }
+
     // MARK: Navigation
     var tab: Tab = .home
     var weatherSheetPresented = false
@@ -78,8 +98,13 @@ final class AppState {
     var toast: ToastMessage?
     var confirmation: Confirmation?
 
+    private let generator: any OutfitGenerating
+    private let toastDuration: Duration
     private var toastTask: Task<Void, Never>?
     private var generationTask: Task<Void, Never>?
+    /// Identifies the run in flight, so a cancelled task that finishes late
+    /// cannot report a newer generation as done.
+    private var generationRun = 0
 
     // MARK: - Toast
 
@@ -89,7 +114,7 @@ final class AppState {
             toast = ToastMessage(kind: kind, title: title, subtitle: subtitle)
         }
         toastTask = Task {
-            try? await Task.sleep(for: .seconds(3.2))
+            try? await Task.sleep(for: toastDuration)
             guard !Task.isCancelled else { return }
             withAnimation(.easeOut(duration: 0.2)) { toast = nil }
         }
@@ -115,6 +140,16 @@ final class AppState {
 
     // MARK: - Generation
 
+    /// True from the moment a generation task is installed until it has taken
+    /// its last exit — the answer applied, the answer dropped because the task
+    /// was cancelled, or the cancellation itself.
+    ///
+    /// It is the state the home tab already draws as `.loading`, exposed for the
+    /// seam: everything the task decides *after* the generator returns, the
+    /// cancellation guard included, happens once the generator has answered, so
+    /// the generator cannot say when the state machine is done with the answer.
+    private(set) var isGenerating = false
+
     /// Asks the stylist for a look. `language` is the one the wearer reads —
     /// `Localization.modelLanguage`, so the answer is in Italian when the model
     /// can write it and in English, said aloud on screen, when it cannot. It is
@@ -134,6 +169,9 @@ final class AppState {
         localization: Localization
     ) {
         generationTask?.cancel()
+        generationRun &+= 1
+        let run = generationRun
+        isGenerating = true
         withAnimation(.snappy) {
             homeState = .loading
             savedOutfitID = nil
@@ -161,7 +199,11 @@ final class AppState {
         }
 
         generationTask = Task {
-            let outcome = await OutfitGenerator.generate(request)
+            // Only the run still current may report the machine idle: a
+            // cancelled task can take its exit after the next one has started.
+            defer { if run == generationRun { isGenerating = false } }
+
+            let outcome = await generator.generate(request)
             guard !Task.isCancelled else { return }
 
             withAnimation(.snappy) {

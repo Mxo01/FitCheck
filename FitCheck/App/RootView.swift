@@ -10,7 +10,9 @@ import SwiftData
 /// faithfully by hand. An earlier hand-rolled bar approximated the look but
 /// never the feel.
 struct RootView: View {
-    @State private var app = AppState()
+    /// The one production wiring point: the live generator. Every other
+    /// `AppState` is a test's, built with a stub generator.
+    @State private var app = AppState(generator: LiveOutfitGenerator())
     @State private var settings = UserSettings(defaults: .forCurrentRun)
     @State private var weather = WeatherService()
     @Environment(\.scenePhase) private var scenePhase

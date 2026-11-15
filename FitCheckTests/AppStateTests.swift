@@ -3,6 +3,14 @@ import Foundation
 import SwiftData
 @testable import FitCheck
 
+/// These tests never ask the stylist for a look, so the seam only has to be
+/// satisfied: this answer is never reached by any of them.
+private struct SilentGenerator: OutfitGenerating {
+    func generate(_ request: OutfitGenerator.Request) async -> GenerationOutcome {
+        .unavailable(.notEnabled)
+    }
+}
+
 /// Which of the two looks holds the garment a test deletes.
 enum Holder: Sendable {
     /// A piece only the complete look holds.
@@ -90,7 +98,7 @@ struct AppStateTests {
     func skipExcludesTheLookOnScreen() throws {
         let context = try makeContext()
         let looks = makeLooks(context)
-        let app = AppState()
+        let app = AppState(generator: SilentGenerator())
         let testSubject = app
         app.currentOutfit = looks.onScreen
         app.homeState = .outfit
@@ -108,7 +116,7 @@ struct AppStateTests {
     func skipExcludesThePartialLook() throws {
         let context = try makeContext()
         let looks = makeLooks(context)
-        let app = AppState()
+        let app = AppState(generator: SilentGenerator())
         let testSubject = app
         app.partialOutfit = looks.partial
         app.homeState = .noMatch
@@ -124,7 +132,7 @@ struct AppStateTests {
     func bothLooksAreOneSet() throws {
         let context = try makeContext()
         let looks = makeLooks(context)
-        let app = AppState()
+        let app = AppState(generator: SilentGenerator())
         let testSubject = app
         app.currentOutfit = looks.onScreen
         app.partialOutfit = looks.partial
@@ -148,7 +156,7 @@ struct AppStateTests {
     func forgettingRemovesTheGarment(_ holder: Holder) throws {
         let context = try makeContext()
         let looks = makeLooks(context)
-        let app = AppState()
+        let app = AppState(generator: SilentGenerator())
         let testSubject = app
         app.currentOutfit = looks.onScreen
         app.partialOutfit = looks.partial
@@ -175,7 +183,7 @@ struct AppStateTests {
     func forgettingClosesTheDetailSheet() throws {
         let context = try makeContext()
         let looks = makeLooks(context)
-        let app = AppState()
+        let app = AppState(generator: SilentGenerator())
         let testSubject = app
         app.detailItem = looks.scarf
 
@@ -190,7 +198,7 @@ struct AppStateTests {
     /// wearer likes, and the garment has to still be there.
     @Test("Showing the question performs nothing")
     func pendingConfirmationRunsNothing() {
-        let app = AppState()
+        let app = AppState(generator: SilentGenerator())
         let testSubject = app
         let log = ActionLog()
 
@@ -204,7 +212,7 @@ struct AppStateTests {
     /// Tapping "Cancel" clears the confirmation from the view's own binding.
     @Test("Dismissing the question performs nothing")
     func dismissedConfirmationRunsNothing() {
-        let app = AppState()
+        let app = AppState(generator: SilentGenerator())
         let testSubject = app
         let log = ActionLog()
 
@@ -219,7 +227,7 @@ struct AppStateTests {
     /// closes the question and the same answer can't be replayed.
     @Test("Saying yes runs the action once and closes the question")
     func acceptingRunsTheActionOnce() {
-        let app = AppState()
+        let app = AppState(generator: SilentGenerator())
         let testSubject = app
         let log = ActionLog()
 
@@ -243,7 +251,7 @@ struct AppStateTests {
     func resetClearsEverythingTheLookHeld() throws {
         let context = try makeContext()
         let looks = makeLooks(context)
-        let app = AppState()
+        let app = AppState(generator: SilentGenerator())
         let testSubject = app
         app.homeState = .unavailable
         app.currentOutfit = looks.onScreen
