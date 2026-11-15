@@ -47,6 +47,10 @@ xcodegen generate
 
 Regenerate after any `project.yml` change and after pulling changes that touch it. New source files under `FitCheck/` are picked up automatically (the target uses a directory-level `sources` path), so adding a `.swift` file only needs a regenerate, not a `project.yml` edit.
 
+`FitCheck/Info.plist` is **generated output too**: XcodeGen writes it from `info.properties` in `project.yml`, and it is gitignored. Never edit or commit it — a usage string, a launch-screen key or any other `Info.plist` value is added under `info.properties` and the project regenerated. Deleting the file is safe: `xcodegen generate` recreates it byte-identical.
+
+[`FitCheck/PrivacyInfo.xcprivacy`](FitCheck/PrivacyInfo.xcprivacy) is hand-written and tracked, not generated: it is a plain resource inside the `FitCheck/` source directory, so the same regenerate picks it up into the bundle without a `project.yml` entry. Update it when the app starts using a new required-reason API.
+
 Signing reads the Apple Team ID from the environment, so it never lands in a tracked file. Simulator builds don't need it; a device build does:
 
 ```bash
