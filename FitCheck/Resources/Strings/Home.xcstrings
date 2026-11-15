@@ -521,6 +521,22 @@
         }
       }
     },
+    "Shows a different look" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows a different look"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra un altro look"
+          }
+        }
+      }
+    },
     "Skip" : {
       "localizations" : {
         "en" : {

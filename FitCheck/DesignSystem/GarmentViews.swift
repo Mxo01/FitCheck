@@ -9,6 +9,9 @@ struct GarmentThumbnail: View {
 
     @Environment(\.theme) private var theme
     @Environment(\.localization) private var l
+    /// 8.5pt at the default setting: the cap is set for the tile, so it scales
+    /// from `.caption2`, the smallest style it belongs to.
+    @ScaledMetric(relativeTo: .caption2) private var captionSize: CGFloat = 8.5
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
@@ -33,14 +36,22 @@ struct GarmentThumbnail: View {
 
                 if showsCaption {
                     Text(item.category.localizedLabel(l).uppercased(with: l.locale))
-                        .font(.system(size: 8.5, design: .monospaced))
+                        .font(.system(size: captionSize, design: .monospaced))
                         .tracking(0.5)
                         .foregroundStyle(theme.foregroundTertiary)
+                        // Two lines, not one: the cap is set for the tile,
+                        // not for the word, so a long category at AX5 wraps
+                        // instead of truncating to "CAPPE…".
+                        .lineLimit(2)
                         .padding(8)
                 }
             }
         }
         .clipShape(.rect(cornerRadius: cornerRadius))
+        // The cut-out has no label of its own, and a closet cell built from
+        // it alone would otherwise be an unnamed button to VoiceOver.
+        .accessibilityLabel(item.name)
+        .accessibilityAddTraits(.isImage)
     }
 }
 
@@ -60,13 +71,20 @@ struct CategoryGlyph: View {
     var body: some View {
         Group {
             if let symbol = category.symbolName {
+                // Fixed on purpose: an illustration sized by the frame it is
+                // drawn into, not a text style. Scaling it with Dynamic Type
+                // would overflow that frame.
                 Image(systemName: symbol)
-                    .font(.system(size: size, weight: .ultraLight))
+                    .font(.system(size: size, weight: .ultraLight)) // dynamic-type-ok: decorative glyph
             } else {
                 drawn
             }
         }
         .foregroundStyle(theme.foregroundTertiary)
+        // Sits beside the garment's own name, or inside `GarmentThumbnail`,
+        // which labels itself: reading the glyph as well says the category
+        // twice.
+        .accessibilityHidden(true)
     }
 
     @ViewBuilder
@@ -226,9 +244,25 @@ struct OutfitCollage: View {
 
     @Environment(\.theme) private var theme
     @Environment(\.localization) private var l
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    private let columns = [GridItem(.flexible(), spacing: 12),
-                           GridItem(.flexible(), spacing: 12)]
+    /// The tile's resting height. A floor, never a cap: 105pt held a one-line
+    /// name, and at the accessibility sizes it has to hold three lines of one
+    /// plus a category, so the metric scales with `.caption` — the style the
+    /// name uses — and the tile grows under it.
+    @ScaledMetric(relativeTo: .caption) private var tileHeight: CGFloat = Theme.collageTile
+    /// 12.5pt at the default setting, between caption's 12 and footnote's 13;
+    /// the nearer, `.caption`, carries the scaling.
+    @ScaledMetric(relativeTo: .caption) private var nameSize: CGFloat = 12.5
+    @ScaledMetric(relativeTo: .caption2) private var categorySize: CGFloat = 8.5
+
+    /// Two columns by default, one past `xxLarge`. A two-column tile is about
+    /// 150pt wide, and at AX5 a name in it fits four characters before
+    /// truncating — the grid stacks instead of cutting the name in half.
+    private var columns: [GridItem] {
+        let count = dynamicTypeSize.isAccessibilitySize ? 1 : 2
+        return Array(repeating: GridItem(.flexible(), spacing: 12), count: count)
+    }
 
     var body: some View {
         // The stage is a *background*, not a sibling in a stack. As a sibling
@@ -259,18 +293,21 @@ struct OutfitCollage: View {
 
                         Spacer(minLength: 0)
                         Text(item.name)
-                            .font(.system(size: 12.5, weight: .semibold))
+                            .font(.system(size: nameSize, weight: .semibold))
                             .foregroundStyle(theme.foreground)
-                            .lineLimit(1)
+                            // Two lines, not one: the tile at AX5 is taller
+                            // than it was, and this is what fills it instead
+                            // of a truncated garment name.
+                            .lineLimit(2)
                         Text(item.category.localizedLabel(l).uppercased(with: l.locale))
-                            .font(.system(size: 8.5, design: .monospaced))
+                            .font(.system(size: categorySize, design: .monospaced))
                             .tracking(0.5)
                             .foregroundStyle(theme.foregroundTertiary)
-                            .lineLimit(1)
+                            .lineLimit(2)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(10)
-                    .frame(height: 105)
+                    .frame(minHeight: tileHeight)
                     .background(.clear, in: .rect(cornerRadius: 18))
                     .clipShape(.rect(cornerRadius: 18))
                     .overlay {
@@ -281,6 +318,14 @@ struct OutfitCollage: View {
                             )
                     }
                     .shadow(color: .black.opacity(0.07), radius: 10, y: 8)
+                    // One stop per garment: name and category are one fact,
+                    // and the dash border and artwork say nothing on their
+                    // own.
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(
+                        Text(verbatim: "\(item.name), \(item.category.localizedLabel(l))")
+                    )
+                    .accessibilityAddTraits(.isStaticText)
                 }
             }
             .padding(16)
@@ -303,10 +348,13 @@ struct HangerIcon: View {
     @Environment(\.theme) private var theme
 
     var body: some View {
+        // Sized by its frame, not by a text style: it is an illustration that
+        // every use places beside the words that carry the meaning.
         Image(systemName: "hanger")
-            .font(.system(size: size * 0.62, weight: .light))
+            .font(.system(size: size * 0.62, weight: .light)) // dynamic-type-ok: decorative glyph
             .foregroundStyle(theme.foregroundTertiary)
             .frame(width: size, height: size * 0.8)
+            .accessibilityHidden(true)
     }
 }
 
@@ -315,21 +363,31 @@ struct HangerIcon: View {
 struct ToastView: View {
     let message: ToastMessage
     @Environment(\.theme) private var theme
+    /// The badge holds a glyph and sits in the line the title starts on, so it
+    /// follows the caption size it is drawn at rather than staying 22pt beside
+    /// a 30pt title.
+    @ScaledMetric(relativeTo: .caption2) private var badge: CGFloat = 22
+    @ScaledMetric(relativeTo: .caption2) private var glyphSize: CGFloat = 11
+    @ScaledMetric(relativeTo: .subheadline) private var titleSize: CGFloat = 15
+    @ScaledMetric(relativeTo: .footnote) private var subtitleSize: CGFloat = 13
 
     var body: some View {
+        // The row keeps its shape at AX5 — the badge on the left and both
+        // lines of text wrapping in the width that is left — because nothing
+        // in it is fixed horizontally and the toast grows downwards.
         HStack(spacing: 11) {
             Image(systemName: message.symbol)
-                .font(.system(size: 11, weight: .bold))
+                .font(.system(size: glyphSize, weight: .bold))
                 .foregroundStyle(.white)
-                .frame(width: 22, height: 22)
+                .frame(width: badge, height: badge)
                 .background(message.tint, in: .circle)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(message.title)
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.system(size: titleSize, weight: .semibold))
                     .foregroundStyle(theme.foreground)
                 Text(message.subtitle)
-                    .font(.system(size: 13))
+                    .font(.system(size: subtitleSize))
                     .foregroundStyle(theme.foregroundSecondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -339,6 +397,10 @@ struct ToastView: View {
         .glassEffect(.regular, in: .rect(cornerRadius: 20))
         // Enters from the top edge it now sits against.
         .transition(.move(edge: .top).combined(with: .opacity))
+        // Announced as one sentence: the confirmation and what it confirmed
+        // are a single message, and the tint's glyph is only its colour.
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isStaticText)
     }
 }
 

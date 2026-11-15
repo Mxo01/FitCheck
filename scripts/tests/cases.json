@@ -1,0 +1,120 @@
+{
+  "cases": [
+    {
+      "name": "fixed-size-fails",
+      "paths": ["Sample.swift"],
+      "expectFiles": 1,
+      "expectExit": 1,
+      "expectOffences": [
+        "Sample.swift:6: fixed size 17 — scale it with @ScaledMetric, or explain with // dynamic-type-ok: …"
+      ]
+    },
+    {
+      "name": "scaled-metric-passes",
+      "paths": ["Sample.swift"],
+      "expectFiles": 1,
+      "expectExit": 0,
+      "expectOffences": []
+    },
+    {
+      "name": "scaled-metric-declared-in-other-file-fails",
+      "paths": ["."],
+      "expectFiles": 2,
+      "expectExit": 1,
+      "expectOffences": [
+        "Sample.swift:6: fixed size Sizes.labelSize — scale it with @ScaledMetric, or explain with // dynamic-type-ok: …"
+      ]
+    },
+    {
+      "name": "local-metric-fails",
+      "paths": ["Sample.swift"],
+      "expectFiles": 1,
+      "expectExit": 1,
+      "expectOffences": [
+        "Sample.swift:8: fixed size labelSize — scale it with @ScaledMetric, or explain with // dynamic-type-ok: …"
+      ]
+    },
+    {
+      "name": "custom-relative-passes",
+      "paths": ["Sample.swift"],
+      "expectFiles": 1,
+      "expectExit": 0,
+      "expectOffences": []
+    },
+    {
+      "name": "marked-passes",
+      "paths": ["Sample.swift"],
+      "expectFiles": 1,
+      "expectExit": 0,
+      "expectOffences": []
+    },
+    {
+      "name": "marked-without-reason-fails",
+      "paths": ["Sample.swift"],
+      "expectFiles": 1,
+      "expectExit": 1,
+      "expectOffences": [
+        "Sample.swift:6: fixed size 17 — scale it with @ScaledMetric, or explain with // dynamic-type-ok: …"
+      ]
+    },
+    {
+      "name": "raw-uikit-fails",
+      "paths": ["Sample.swift"],
+      "expectFiles": 1,
+      "expectExit": 1,
+      "expectOffences": [
+        "Sample.swift:4: fixed size 15 — scale it with @ScaledMetric, or explain with // dynamic-type-ok: …"
+      ]
+    },
+    {
+      "name": "expression-size-fails",
+      "paths": ["Sample.swift"],
+      "expectFiles": 1,
+      "expectExit": 1,
+      "expectOffences": [
+        "Sample.swift:8: fixed size base * 0.62 — scale it with @ScaledMetric, or explain with // dynamic-type-ok: …"
+      ]
+    },
+    {
+      "name": "positional-literal-fails",
+      "paths": ["Sample.swift"],
+      "expectFiles": 1,
+      "expectExit": 1,
+      "expectOffences": [
+        "Sample.swift:6: fixed size 17 — scale it with @ScaledMetric, or explain with // dynamic-type-ok: …",
+        "Sample.swift:7: fixed size 12 + 2 — scale it with @ScaledMetric, or explain with // dynamic-type-ok: …"
+      ]
+    },
+    {
+      "name": "custom-size-without-relativeTo-fails",
+      "paths": ["Sample.swift"],
+      "expectFiles": 1,
+      "expectExit": 1,
+      "expectOffences": [
+        "Sample.swift:4: fixed size 17 — scale it with @ScaledMetric, or explain with // dynamic-type-ok: …",
+        "Sample.swift:10: fixed size 15 — scale it with @ScaledMetric, or explain with // dynamic-type-ok: …"
+      ]
+    },
+    {
+      "name": "scaled-times-factor-passes",
+      "paths": ["Sample.swift"],
+      "expectFiles": 1,
+      "expectExit": 0,
+      "expectOffences": []
+    },
+    {
+      "name": "non-swift-ignored",
+      "paths": ["."],
+      "expectFiles": 0,
+      "expectExit": 0,
+      "expectOffences": []
+    },
+    {
+      "name": "corrupt-manifest-fails-cleanly",
+      "scenario": "corrupt-manifest",
+      "expectExit": 2,
+      "expectMessage": "are not valid JSON",
+      "expectOffences": []
+    }
+  ]
+}

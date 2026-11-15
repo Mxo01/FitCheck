@@ -193,6 +193,22 @@
         }
       }
     },
+    "Name a town when your iPhone can't tell where you are." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name a town when your iPhone can't tell where you are."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Indica una città quando l’iPhone non riesce a dirti dove sei."
+          }
+        }
+      }
+    },
     "Nothing matched “%@”." : {
       "localizations" : {
         "en" : {
@@ -285,6 +301,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Letto da Open-Meteo per le tue coordinate arrotondate. Fit Check valuta la temperatura percepita insieme alla lettura."
+          }
+        }
+      }
+    },
+    "Reads the forecast for the town you type instead of your location." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reads the forecast for the town you type instead of your location."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Legge le previsioni per la città che scrivi al posto della tua posizione."
           }
         }
       }

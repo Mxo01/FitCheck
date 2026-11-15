@@ -12,6 +12,20 @@ struct OutfitResultView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.localization) private var l
 
+    /// The pair takes the scaled control height, so the heart's circle stays
+    /// exactly as tall as the accent button beside it at every text size.
+    @ScaledControlHeight private var controlHeight
+    /// 19pt at the default setting — the glyph, not the words, so it scales
+    /// with the circle it sits in.
+    @ScaledMetric(relativeTo: .body) private var heartSize: CGFloat = 19
+    /// 11pt at the default setting, caption's own size.
+    @ScaledMetric(relativeTo: .caption) private var provenanceSize: CGFloat = 11
+    /// 15.5pt at the default setting, between subheadline's 15 and body's 17;
+    /// the nearer carries the scaling.
+    @ScaledMetric(relativeTo: .subheadline) private var titleSize: CGFloat = 15.5
+    /// 14.5pt at the default setting, the same nearer-to-subheadline size.
+    @ScaledMetric(relativeTo: .subheadline) private var reasonSize: CGFloat = 14.5
+
     var body: some View {
         VStack(spacing: 12) {
             OutfitCollage(items: app.currentOutfit)
@@ -24,12 +38,16 @@ struct OutfitResultView: View {
             // what you actually wore.
             HStack(spacing: 10) {
                 AccentButton(title: l("Skip", table: "Home"), systemImage: "arrow.clockwise", action: onRegenerate)
+                    // The title is the word "Skip", which leaves the question
+                    // of what is being skipped. The hint answers it without
+                    // lengthening the button at the accessibility sizes.
+                    .accessibilityHint(l("Shows a different look", table: "Home"))
 
                 Button(action: toggleSaved) {
                     Image(systemName: app.savedOutfitID == nil ? "heart" : "heart.fill")
-                        .font(.system(size: 19))
+                        .font(.system(size: heartSize))
                         .foregroundStyle(Theme.pink)
-                        .frame(width: Theme.controlHeight, height: Theme.controlHeight)
+                        .frame(width: controlHeight, height: controlHeight)
                         .contentShape(.circle)
                 }
                 // Same reasoning as `GlassButton`: the effect goes on a plain
@@ -54,16 +72,17 @@ struct OutfitResultView: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(l("APPLE INTELLIGENCE", table: "Home"))
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: provenanceSize, weight: .semibold))
                     .tracking(0.4)
                     .foregroundStyle(theme.foregroundTertiary)
                 if !app.lookTitle.isEmpty {
                     Text(app.lookTitle)
-                        .font(.system(size: 15.5, weight: .semibold))
+                        .font(.system(size: titleSize, weight: .semibold))
                         .foregroundStyle(theme.foreground)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Text(app.aiReason)
-                    .font(.system(size: 14.5))
+                    .font(.system(size: reasonSize))
                     .lineSpacing(2)
                     .foregroundStyle(theme.foreground)
                     .fixedSize(horizontal: false, vertical: true)
@@ -173,6 +192,11 @@ struct NoMatchView: View {
     @Environment(\.theme) private var theme
     @Environment(\.localization) private var l
 
+    /// 19pt at the default setting, title3's own size.
+    @ScaledMetric(relativeTo: .title3) private var headingSize: CGFloat = 19
+    /// 14pt at the default setting, footnote's own size.
+    @ScaledMetric(relativeTo: .footnote) private var bodySize: CGFloat = 14
+
     var body: some View {
         VStack(spacing: 14) {
             VStack(spacing: 14) {
@@ -180,10 +204,11 @@ struct NoMatchView: View {
 
                 VStack(spacing: 6) {
                     Text(l("No full look for today", table: "Home"))
-                        .font(.system(size: 19, weight: .semibold))
+                        .font(.system(size: headingSize, weight: .semibold))
                         .foregroundStyle(theme.foreground)
+                        .multilineTextAlignment(.center)
                     Text(app.aiReason)
-                        .font(.system(size: 14))
+                        .font(.system(size: bodySize))
                         .lineSpacing(2)
                         .multilineTextAlignment(.center)
                         .foregroundStyle(theme.foregroundSecondary)
@@ -247,6 +272,18 @@ struct AIUnavailableView: View {
     @Environment(\.theme) private var theme
     @Environment(\.localization) private var l
 
+    /// The sparkles mark is the state's whole illustration, so it grows with
+    /// the heading under it rather than staying a 34pt stamp on a screen of
+    /// 60pt words.
+    @ScaledMetric(relativeTo: .largeTitle) private var illustrationSize: CGFloat = 34
+    /// The band the illustration sits in, scaled from the same style so the
+    /// mark never crowds the title below it.
+    @ScaledMetric(relativeTo: .largeTitle) private var illustrationHeight: CGFloat = 56
+    /// 19pt at the default setting, title3's own size.
+    @ScaledMetric(relativeTo: .title3) private var headingSize: CGFloat = 19
+    /// 14pt at the default setting, footnote's own size.
+    @ScaledMetric(relativeTo: .footnote) private var bodySize: CGFloat = 14
+
     private var reason: ModelUnavailability {
         app.modelUnavailability ?? .modelNotReady
     }
@@ -255,17 +292,18 @@ struct AIUnavailableView: View {
         VStack(spacing: 14) {
             VStack(spacing: 14) {
                 Image(systemName: "sparkles")
-                    .font(.system(size: 34, weight: .light))
+                    .font(.system(size: illustrationSize, weight: .light))
                     .foregroundStyle(theme.foregroundTertiary)
-                    .frame(height: 56)
+                    .frame(height: illustrationHeight)
+                    .accessibilityHidden(true)
 
                 VStack(spacing: 6) {
                     Text(reason.title(l))
-                        .font(.system(size: 19, weight: .semibold))
+                        .font(.system(size: headingSize, weight: .semibold))
                         .foregroundStyle(theme.foreground)
                         .multilineTextAlignment(.center)
                     Text(reason.message(l))
-                        .font(.system(size: 14))
+                        .font(.system(size: bodySize))
                         .lineSpacing(2)
                         .multilineTextAlignment(.center)
                         .foregroundStyle(theme.foregroundSecondary)
@@ -309,10 +347,13 @@ private struct ModelLanguageNotice: View {
     @Environment(\.localization) private var l
     @Environment(\.theme) private var theme
 
+    /// 12pt at the default setting, caption's own size.
+    @ScaledMetric(relativeTo: .caption) private var noticeSize: CGFloat = 12
+
     var body: some View {
         if l.modelSpeaksAnotherLanguage {
             Text(l("The model can't write in this language yet, so the look is described in English.", table: "Home"))
-                .font(.system(size: 12))
+                .font(.system(size: noticeSize))
                 .lineSpacing(1)
                 .foregroundStyle(theme.foregroundTertiary)
                 .fixedSize(horizontal: false, vertical: true)

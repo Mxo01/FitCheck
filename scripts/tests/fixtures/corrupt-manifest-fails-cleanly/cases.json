@@ -1,0 +1,5 @@
+{
+  "cases": [
+    {
+      "name": "fixed-size-fails",
+      "paths": ["Sample.swift"],

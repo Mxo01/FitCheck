@@ -27,6 +27,13 @@ jobs:
         with:
           fetch-depth: 0
 
+      # The Dynamic Type guard needs no Xcode, so it answers first: a fixed text
+      # size fails the pull request before any simulator work starts.
+      - name: Check Dynamic Type
+        run: |
+          python3 scripts/check_dynamic_type.py --paths FitCheck
+          python3 scripts/check_dynamic_type.py --self-test
+
       - name: Install XcodeGen
         run: brew install xcodegen
 

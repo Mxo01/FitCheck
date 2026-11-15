@@ -193,6 +193,22 @@
         }
       }
     },
+    "All garments" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "All garments"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tutti i capi"
+          }
+        }
+      }
+    },
     "Cancel" : {
       "localizations" : {
         "en" : {
@@ -221,6 +237,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Categoria"
+          }
+        }
+      }
+    },
+    "Clears the category filter." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clears the category filter."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rimuove il filtro per categoria."
           }
         }
       }
@@ -301,6 +333,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Fatto"
+          }
+        }
+      }
+    },
+    "Filters the closet" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filters the closet"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Filtra l'armadio"
           }
         }
       }
@@ -477,6 +525,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mostra tutti i capi"
+          }
+        }
+      }
+    },
+    "Switches between the grid and the list." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switches between the grid and the list."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Alterna la griglia e l'elenco."
           }
         }
       }

@@ -7,6 +7,18 @@ struct ProcessingView: View {
 
     @Environment(AppState.self) private var app
     @Environment(\.localization) private var l
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// 16, 12, 16, 14.5, 12 and 12.5 at the default setting, each scaled from
+    /// the style `plan.md` puts it in: subheadline for 16, caption for the
+    /// 12s, and subheadline for the step copy at 14.5 — the nearer of
+    /// footnote's 13 and subheadline's 15.
+    @ScaledMetric(relativeTo: .subheadline) private var headingSize: CGFloat = 16
+    @ScaledMetric(relativeTo: .caption) private var percentSize: CGFloat = 12
+    @ScaledMetric(relativeTo: .subheadline) private var tickSize: CGFloat = 16
+    @ScaledMetric(relativeTo: .subheadline) private var stepSize: CGFloat = 14.5
+    @ScaledMetric(relativeTo: .caption) private var lockSize: CGFloat = 12
+    @ScaledMetric(relativeTo: .caption) private var privacySize: CGFloat = 12.5
 
     private var steps: [String] {
         [
@@ -30,16 +42,31 @@ struct ProcessingView: View {
                     cancelTint: .white.opacity(0.6)
                 )
 
-                ShimmerPanel()
-                    .frame(maxHeight: .infinity)
-
-                panel
-                    .padding(.horizontal, 16)
-                    .padding(.top, 20)
-                    .padding(.bottom, 40)
+                stages
             }
         }
         .preferredColorScheme(.dark)
+    }
+
+    /// Past the accessibility sizes the shimmer is dropped and the panel
+    /// scrolls: the steps and the privacy line grow well past what the panel
+    /// held, and a decorative hatch pattern is not worth pushing the progress
+    /// list off the screen for.
+    @ViewBuilder private var stages: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            ScrollView { panelBody }
+        } else {
+            ShimmerPanel()
+                .frame(maxHeight: .infinity)
+            panelBody
+        }
+    }
+
+    private var panelBody: some View {
+        panel
+            .padding(.horizontal, 16)
+            .padding(.top, 20)
+            .padding(.bottom, 40)
     }
 
     private var panel: some View {
@@ -49,11 +76,11 @@ struct ProcessingView: View {
                     .controlSize(.small)
                     .tint(.white)
                 Text(l("Processing photo", table: "AddGarment"))
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: headingSize, weight: .semibold))
                     .foregroundStyle(.white)
                 Spacer()
                 Text(progress, format: .percent.precision(.fractionLength(0)))
-                    .font(.system(size: 12, design: .monospaced))
+                    .font(.system(size: percentSize, design: .monospaced))
                     .foregroundStyle(.white.opacity(0.45))
             }
 
@@ -75,7 +102,7 @@ struct ProcessingView: View {
                     HStack(spacing: 9) {
                         if index < app.processingStep {
                             Image(systemName: "checkmark.circle.fill")
-                                .font(.system(size: 16))
+                                .font(.system(size: tickSize))
                                 .foregroundStyle(.white, Theme.green)
                         } else {
                             Circle()
@@ -84,7 +111,7 @@ struct ProcessingView: View {
                         }
 
                         Text(label)
-                            .font(.system(size: 14.5))
+                            .font(.system(size: stepSize))
                             .foregroundStyle(
                                 index < app.processingStep ? .white.opacity(0.85)
                                     : (index == app.processingStep ? .white : .white.opacity(0.4))
@@ -101,9 +128,9 @@ struct ProcessingView: View {
 
             HStack(spacing: 7) {
                 Image(systemName: "lock.shield")
-                    .font(.system(size: 12))
+                    .font(.system(size: lockSize))
                 Text(l("Vision runs on device. Photo never uploaded.", table: "AddGarment"))
-                    .font(.system(size: 12.5))
+                    .font(.system(size: privacySize))
             }
             .foregroundStyle(.white.opacity(0.45))
             .padding(.top, 14)
@@ -160,6 +187,17 @@ struct ReviewView: View {
     @Environment(\.localization) private var l
     @State private var edited: GarmentCandidate
 
+    /// 17 at the default setting for the chrome's actions (body), the fields
+    /// they sit beside (body again), and the preview badge's 11 and 12
+    /// (caption, the nearer of caption's 12 and caption2's 11 for the glyph).
+    @ScaledMetric(relativeTo: .body) private var fieldSize: CGFloat = 17
+    @ScaledMetric(relativeTo: .caption) private var badgeGlyphSize: CGFloat = 11
+    @ScaledMetric(relativeTo: .caption) private var badgeSize: CGFloat = 12
+    /// The badge's 28pt slot and 11pt side padding hold that copy, so both
+    /// grow with it instead of clipping the second line.
+    @ScaledMetric(relativeTo: .caption) private var badgeHeight: CGFloat = 28
+    @ScaledMetric(relativeTo: .caption) private var badgePadding: CGFloat = 11
+
     init(
         candidate: GarmentCandidate,
         onRetake: @escaping () -> Void,
@@ -178,22 +216,15 @@ struct ReviewView: View {
             theme.background.ignoresSafeArea()
 
             VStack(spacing: 0) {
-                HStack {
-                    Button(l("Retake", table: "AddGarment"), action: onRetake)
-                        .font(.system(size: 17))
-                        .foregroundStyle(Theme.blue)
-                        .buttonStyle(.plain)
-                    Spacer()
-                    Text(l("New Item", table: "AddGarment"))
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(theme.foreground)
-                    Spacer()
-                    Text(l("Save", table: "AddGarment"))
-                        .font(.system(size: 17))
-                        .foregroundStyle(theme.foregroundTertiary)
-                }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 8)
+                CaptureChrome(
+                    title: l("New Item", table: "AddGarment"),
+                    onCancel: onRetake,
+                    leadingLabel: l("Retake", table: "AddGarment"),
+                    cancelTint: Theme.blue,
+                    titleTint: theme.foreground,
+                    saveTint: theme.foregroundTertiary,
+                    padding: EdgeInsets(top: 8, leading: 20, bottom: 8, trailing: 20)
+                )
 
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
@@ -208,7 +239,7 @@ struct ReviewView: View {
                             InsetRow(title: l("Name", table: "AddGarment")) {
                                 TextField(l("Name", table: "AddGarment"), text: $edited.name)
                                     .multilineTextAlignment(.trailing)
-                                    .font(.system(size: 17))
+                                    .font(.system(size: fieldSize))
                                     .foregroundStyle(theme.foregroundSecondary)
                             }
                             InsetRow(title: l("Category", table: "AddGarment")) {
@@ -257,7 +288,7 @@ struct ReviewView: View {
                             InsetRow(title: l("Colours", table: "AddGarment"), showsDivider: false) {
                                 TextField(l("Colours", table: "AddGarment"), text: $edited.colours)
                                     .multilineTextAlignment(.trailing)
-                                    .font(.system(size: 17))
+                                    .font(.system(size: fieldSize))
                                     .foregroundStyle(theme.foregroundSecondary)
                             }
                         }
@@ -273,7 +304,12 @@ struct ReviewView: View {
                     AccentButton(title: l("Add to Closet", table: "AddGarment"), systemImage: "checkmark") {
                         onConfirm(edited)
                     }
+                    // The glyph is from the design system, so the hint is the
+                    // only place that says what saving does with the photo.
+                    .accessibilityHint(l("Saves the garment to your closet", table: "AddGarment"))
+
                     GlassButton(title: l("Discard", table: "AddGarment"), action: onDiscard)
+                        .accessibilityHint(l("Discards the photo and the detected details", table: "AddGarment"))
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 40)
@@ -298,13 +334,13 @@ struct ReviewView: View {
                     HStack {
                         HStack(spacing: 6) {
                             Image(systemName: "checkmark")
-                                .font(.system(size: 11, weight: .bold))
+                                .font(.system(size: badgeGlyphSize, weight: .bold))
                             Text(l("Background removed", table: "AddGarment"))
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.system(size: badgeSize, weight: .semibold))
                         }
                         .foregroundStyle(Theme.greenDeep)
-                        .padding(.horizontal, 11)
-                        .frame(height: 28)
+                        .padding(.horizontal, badgePadding)
+                        .frame(minHeight: badgeHeight)
                         .background(Theme.green.opacity(0.14), in: .capsule)
                         Spacer()
                     }
@@ -337,6 +373,22 @@ struct CaptureErrorView: View {
     let onCancel: () -> Void
 
     @Environment(\.localization) private var l
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledControlHeight private var controlHeight
+
+    /// 22, 18, 14, 13.5, 17, 16 and 10.5 at the default setting, scaled from
+    /// title2, body, footnote, footnote, body, subheadline and caption — the
+    /// nearer of caption's 12 and caption2's 10 for the monospaced code.
+    @ScaledMetric(relativeTo: .title2) private var alertGlyphSize: CGFloat = 22
+    /// The glyph's 44pt circle holds it: fixed at 44 it clipped a title2 glyph
+    /// at AX5, so the slot scales with the glyph it frames.
+    @ScaledMetric(relativeTo: .title2) private var alertSlot: CGFloat = 44
+    @ScaledMetric(relativeTo: .body) private var titleSize: CGFloat = 18
+    @ScaledMetric(relativeTo: .footnote) private var messageSize: CGFloat = 14
+    @ScaledMetric(relativeTo: .footnote) private var tipSize: CGFloat = 13.5
+    @ScaledMetric(relativeTo: .body) private var primaryActionSize: CGFloat = 17
+    @ScaledMetric(relativeTo: .subheadline) private var secondaryActionSize: CGFloat = 16
+    @ScaledMetric(relativeTo: .caption) private var codeSize: CGFloat = 10.5
 
     var body: some View {
         ZStack {
@@ -345,25 +397,44 @@ struct CaptureErrorView: View {
             VStack(spacing: 0) {
                 CaptureChrome(title: l("New Item", table: "AddGarment"), onCancel: onCancel)
 
-                ZStack {
-                    Color(hex: 0x17171B)
-                    HatchPattern(color: .white.opacity(0.05), spacing: 8)
-                        .opacity(0.35)
-                    RoundedRectangle(cornerRadius: 20)
-                        .strokeBorder(Theme.red.opacity(0.5), lineWidth: 1.5)
-                        .padding(.horizontal, 36)
-                        .padding(.vertical, 52)
-                }
-                .frame(maxHeight: .infinity)
-                .clipped()
-
-                panel
-                    .padding(.horizontal, 16)
-                    .padding(.top, 20)
-                    .padding(.bottom, 40)
+                stages
             }
         }
         .preferredColorScheme(.dark)
+    }
+
+    /// The placeholder is decoration; past the accessibility sizes it steps
+    /// aside so the panel — the title, the tips and the two actions, all of
+    /// which grow — has the screen and can scroll. Without it the actions sat
+    /// below the bottom edge and could not be reached at all.
+    @ViewBuilder private var stages: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            ScrollView { panelBody }
+        } else {
+            stage
+                .frame(maxHeight: .infinity)
+                .clipped()
+            panelBody
+        }
+    }
+
+    private var stage: some View {
+        ZStack {
+            Color(hex: 0x17171B)
+            HatchPattern(color: .white.opacity(0.05), spacing: 8)
+                .opacity(0.35)
+            RoundedRectangle(cornerRadius: 20)
+                .strokeBorder(Theme.red.opacity(0.5), lineWidth: 1.5)
+                .padding(.horizontal, 36)
+                .padding(.vertical, 52)
+        }
+    }
+
+    private var panelBody: some View {
+        panel
+            .padding(.horizontal, 16)
+            .padding(.top, 20)
+            .padding(.bottom, 40)
     }
 
     // The failures reach the same screen but are not the same problem: one
@@ -458,17 +529,17 @@ struct CaptureErrorView: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: "exclamationmark.circle")
-                    .font(.system(size: 22, weight: .light))
+                    .font(.system(size: alertGlyphSize, weight: .light))
                     .foregroundStyle(Color(hex: 0xFF453A))
-                    .frame(width: 44, height: 44)
+                    .frame(width: alertSlot, height: alertSlot)
                     .background(Theme.red.opacity(0.16), in: .circle)
 
                 VStack(alignment: .leading, spacing: 5) {
                     Text(title)
-                        .font(.system(size: 18, weight: .semibold))
+                        .font(.system(size: titleSize, weight: .semibold))
                         .foregroundStyle(.white)
                     Text(message)
-                        .font(.system(size: 14))
+                        .font(.system(size: messageSize))
                         .lineSpacing(2)
                         .foregroundStyle(.white.opacity(0.6))
                         .fixedSize(horizontal: false, vertical: true)
@@ -478,7 +549,7 @@ struct CaptureErrorView: View {
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(tips, id: \.self) { tip in
                     Text("· \(tip)")
-                        .font(.system(size: 13.5))
+                        .font(.system(size: tipSize))
                         .foregroundStyle(.white.opacity(0.7))
                 }
             }
@@ -493,20 +564,20 @@ struct CaptureErrorView: View {
                         Image(systemName: "arrow.clockwise")
                         Text(l("Retake Photo", table: "AddGarment"))
                     }
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.system(size: primaryActionSize, weight: .semibold))
                     .foregroundStyle(Color(hex: 0x0B0B0F))
                     .frame(maxWidth: .infinity)
-                    .frame(height: Theme.controlHeight)
+                    .frame(minHeight: controlHeight)
                     .background(.white, in: .rect(cornerRadius: Theme.Radius.button))
                 }
                 .buttonStyle(.plain)
 
                 Button(action: onKeepOriginal) {
                     Text(keepTitle)
-                        .font(.system(size: 16, weight: .medium))
+                        .font(.system(size: secondaryActionSize, weight: .medium))
                         .foregroundStyle(.white)
                         .frame(maxWidth: .infinity)
-                        .frame(height: Theme.controlHeight)
+                        .frame(minHeight: controlHeight)
                         .contentShape(.rect(cornerRadius: Theme.Radius.button))
                 }
                 // Same reason as `GlassButton`: `.buttonStyle(.glass)` sizes
@@ -518,7 +589,7 @@ struct CaptureErrorView: View {
             .padding(.top, 18)
 
             Text(l("ERROR · \(code.uppercased())", table: "AddGarment"))
-                .font(.system(size: 10.5, design: .monospaced))
+                .font(.system(size: codeSize, design: .monospaced))
                 .tracking(0.6)
                 .foregroundStyle(.white.opacity(0.28))
                 .frame(maxWidth: .infinity)

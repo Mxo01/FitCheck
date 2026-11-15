@@ -159,6 +159,10 @@ private struct AppContent: View {
         }
         .overlay(alignment: .top) {
             if let toast = app.toast {
+                // Pinned to the top edge and never framed: the toast is a
+                // single row whose text wraps and whose own glyph, badge and
+                // type scale, so at AX5 it grows downward into the screen
+                // instead of squeezing its title out of a fixed box.
                 ToastView(message: toast)
                     .padding(.horizontal, 20)
             }
@@ -212,6 +216,11 @@ private struct AppContent: View {
     private func tabLabel(_ title: String, symbol: String, tab: AppState.Tab) -> some View {
         // Tab bars force `.fill` on every item symbol, so naming the outlined
         // variant achieves nothing — the variant itself has to be overridden.
+        //
+        // No point size is set here on purpose: the label takes the floating
+        // bar's own style, so it follows the wearer's text size — and the
+        // bar's large-content behaviour at AX5 — without this view deciding
+        // any of it.
         Label(title, systemImage: symbol)
             .environment(\.symbolVariants, app.tab == tab ? .fill : .none)
     }
@@ -262,6 +271,21 @@ struct SelectionToolbar: View {
     @Environment(\.modelContext) private var context
     @Environment(\.localization) private var l
 
+    /// The bar's height — `Theme.actionRowHeight` is 68 at the default setting
+    /// and grows with the text size, because the two actions inside it are a
+    /// glyph over a word and a word can wrap to two lines at AX5. `.body`
+    /// carries the scaling: it is the style the row's own controls sit at.
+    @ScaledMetric(relativeTo: .body) private var actionRowHeight: CGFloat = Theme.actionRowHeight
+    /// 54pt, the height of each action's own capsule — today's literal, kept
+    /// so the default render does not move, scaled from the same base as the
+    /// row it sits in so the two stay in proportion.
+    @ScaledMetric(relativeTo: .body) private var actionHeight: CGFloat = 54
+    /// The glyph is 20pt, title3's default size, so title3 carries it.
+    @ScaledMetric(relativeTo: .title3) private var glyphSize: CGFloat = 20
+    /// 10.5pt sits half a point under caption2's 11 — the nearer of the two
+    /// styles it falls between — and that is the one that scales it.
+    @ScaledMetric(relativeTo: .caption2) private var actionLabelSize: CGFloat = 10.5
+
     @Query private var items: [ClothingItem]
 
     var body: some View {
@@ -274,6 +298,7 @@ struct SelectionToolbar: View {
                 action(
                     symbol: "xmark",
                     label: l("Cancel", table: "Shell"),
+                    hint: l("Leaves selection mode", table: "Common"),
                     tint: theme.foregroundSecondary,
                     perform: cancel
                 )
@@ -282,6 +307,7 @@ struct SelectionToolbar: View {
                     label: app.selectedIDs.isEmpty
                         ? l("Delete", table: "Shell")
                         : l("Delete \(app.selectedIDs.count)", table: "Shell"),
+                    hint: l("Removes the selected garments from your closet", table: "Common"),
                     tint: Theme.red,
                     isEnabled: !app.selectedIDs.isEmpty,
                     perform: askDelete
@@ -290,7 +316,9 @@ struct SelectionToolbar: View {
                 // a distinct name the two are indistinguishable to VoiceOver.
                 .accessibilityLabel(l("Delete selected garments", table: "Shell"))
             }
-            .frame(height: 68)
+            // A floor, not a cap: at AX5 the wrapped labels make the row taller
+            // than 68 scaled, and the bar grows rather than clipping them.
+            .frame(minHeight: actionRowHeight)
             .glassEffect(.regular, in: .rect(cornerRadius: 26))
         }
         // Named so a test can measure where it lands against the tab bar it
@@ -304,26 +332,34 @@ struct SelectionToolbar: View {
     private func action(
         symbol: String,
         label: String,
+        hint: String,
         tint: Color,
         isEnabled: Bool = true,
         perform: @escaping () -> Void
     ) -> some View {
         Button(action: perform) {
+            // Glyph over word, and the word wraps: nothing here caps it to a
+            // line, so "Delete 5" runs onto a second one at AX5 rather than
+            // truncating to an ellipsis.
             VStack(spacing: 3) {
                 Image(systemName: symbol)
-                    .font(.system(size: 20))
+                    .font(.system(size: glyphSize))
                 Text(label)
-                    .font(.system(size: 10.5, weight: .semibold))
+                    .multilineTextAlignment(.center)
+                    .font(.system(size: actionLabelSize, weight: .semibold))
             }
             .foregroundStyle(tint)
             .opacity(isEnabled ? 1 : 0.4)
             .frame(maxWidth: .infinity)
-            .frame(height: 54)
+            .frame(minHeight: actionHeight)
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)
         .glassEffect(.regular.interactive(), in: .capsule)
         .padding(.horizontal, 5)
+        // The label says what is selected ("Delete 5"); the hint says what
+        // happens to it, which is the part a screen reader cannot infer.
+        .accessibilityHint(hint)
     }
 
     private func cancel() {
