@@ -23,6 +23,24 @@ struct StoreRecoveryView: View {
         Theme(colorScheme: settings.appearance.colorScheme ?? colorScheme)
     }
 
+    /// The language the screen speaks.
+    ///
+    /// Derived here for the same reason as `theme`: this view replaces the
+    /// whole app, and the root that installs `\.localization` never runs. The
+    /// resolution is the root's, minus the model probe — nothing on this
+    /// screen asks the model anything, and the probe would cost a framework
+    /// query on the one launch that is already going wrong.
+    private var l: Localization {
+        Localization(
+            code: LanguageResolution.code(
+                override: settings.language,
+                preferred: Locale.preferredLanguages,
+                shipped: LanguageResolution.shipped
+            ),
+            modelLanguage: LanguageResolution.fallback
+        )
+    }
+
     var body: some View {
         VStack(spacing: 14) {
             VStack(spacing: 14) {
@@ -32,11 +50,11 @@ struct StoreRecoveryView: View {
                     .frame(height: 56)
 
                 VStack(spacing: 6) {
-                    Text("Fit Check can't open your closet.")
+                    Text(l("Fit Check can't open your closet.", table: "Recovery"))
                         .font(.system(size: 19, weight: .semibold))
                         .foregroundStyle(theme.foreground)
                         .multilineTextAlignment(.center)
-                    Text("The closet file on this iPhone can't be read: it was written by a different version of Fit Check, or it is damaged. Its garments and outfits are unavailable.")
+                    Text(l("The closet file on this iPhone can't be read: it was written by a different version of Fit Check, or it is damaged. Its garments and outfits are unavailable.", table: "Recovery"))
                         .font(.system(size: 14))
                         .lineSpacing(2)
                         .multilineTextAlignment(.center)
@@ -46,7 +64,7 @@ struct StoreRecoveryView: View {
 
                 // Named before the button rather than inside the confirmation:
                 // what the action costs is the reason to read it twice.
-                Text("Starting over replaces that file. The garments and outfits saved in it can't be recovered.")
+                Text(l("Starting over replaces that file. The garments and outfits saved in it can't be recovered.", table: "Recovery"))
                     .font(.system(size: 13))
                     .lineSpacing(2)
                     .multilineTextAlignment(.center)
@@ -66,7 +84,7 @@ struct StoreRecoveryView: View {
             Button {
                 isConfirming = true
             } label: {
-                Text("Start over")
+                Text(l("Start over", table: "Recovery"))
                     .font(.system(size: 17, weight: .semibold))
                     .frame(maxWidth: .infinity)
             }
@@ -79,14 +97,16 @@ struct StoreRecoveryView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(theme.background.ignoresSafeArea())
         .environment(\.theme, theme)
+        .environment(\.localization, l)
+        .environment(\.locale, l.locale)
         .preferredColorScheme(settings.appearance.colorScheme)
-        .alert("Start over?", isPresented: $isConfirming) {
-            Button("Start over", role: .destructive) {
+        .alert(l("Start over?", table: "Recovery"), isPresented: $isConfirming) {
+            Button(l("Start over", table: "Recovery"), role: .destructive) {
                 opener.startOver()
             }
-            Button("Cancel", role: .cancel) {}
+            Button(l("Cancel", table: "Recovery"), role: .cancel) {}
         } message: {
-            Text("The closet and outfits in that file are deleted permanently. This can't be undone.")
+            Text(l("The closet and outfits in that file are deleted permanently. This can't be undone.", table: "Recovery"))
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("store-recovery")

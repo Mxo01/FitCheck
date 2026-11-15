@@ -10,8 +10,19 @@ struct ComposerView: View {
     @Environment(UserSettings.self) private var settings
     @Environment(WeatherService.self) private var weather
     @Environment(\.theme) private var theme
+    @Environment(\.localization) private var l
 
-    private let shortcuts = ["Dinner out", "Office day", "Rain", "Gym"]
+    /// The four openers, in the interface language. Each one is both the chip
+    /// and the ask it writes into the field, so an Italian screen asks in
+    /// Italian instead of pasting an English phrase into an Italian request.
+    private var shortcuts: [String] {
+        [
+            l("Dinner out", table: "Home"),
+            l("Office day", table: "Home"),
+            l("Rain", table: "Home"),
+            l("Gym", table: "Home")
+        ]
+    }
 
     var body: some View {
         @Bindable var app = app
@@ -23,7 +34,7 @@ struct ComposerView: View {
 
             VStack(alignment: .leading, spacing: 18) {
                 VStack(alignment: .leading, spacing: 7) {
-                    Text("What are you dressing for?")
+                    Text(l("What are you dressing for?", table: "Home"))
                         .font(.system(size: 30, weight: .bold))
                         .foregroundStyle(theme.foreground)
                         .fixedSize(horizontal: false, vertical: true)
@@ -44,7 +55,7 @@ struct ComposerView: View {
                 // row the text sat on the button's baseline instead of level
                 // with it.
                 HStack(alignment: .center, spacing: 10) {
-                    TextField("Dinner with friends, a bit chilly…", text: $app.query, axis: .vertical)
+                    TextField(l("Dinner with friends, a bit chilly…", table: "Home"), text: $app.query, axis: .vertical)
                         .font(.system(size: 17))
                         .foregroundStyle(theme.foreground)
                         .lineLimit(1...3)
@@ -67,7 +78,7 @@ struct ComposerView: View {
                 // the request, so it belongs next to the field, not one screen
                 // away.
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("How much look")
+                    Text(l("How much look", table: "Home"))
                         .textCase(.uppercase)
                         .font(.system(size: 12))
                         .foregroundStyle(theme.foregroundTertiary)
@@ -75,7 +86,7 @@ struct ComposerView: View {
                     HStack(spacing: 7) {
                         ForEach(UserSettings.LookScope.allCases) { scope in
                             FilterChip(
-                                label: scope.rawValue,
+                                label: scope.label(l),
                                 isSelected: settings.lookScope == scope
                             ) {
                                 settings.lookScope = scope
@@ -104,12 +115,18 @@ struct ComposerView: View {
     /// "once the weather loads" is a lie the user waits on.
     private var subtitle: String {
         if let snapshot = weather.snapshot {
-            return "Describe the day, or let Fit Check pick from your closet for \(Int(snapshot.temperature.rounded()))°C and \(snapshot.condition.lowercased()) skies."
+            // The condition is a provider's word, resolved into the screen's
+            // language at the point it is shown; the sentence around it is the
+            // catalog's.
+            return l(
+                "Describe the day, or let Fit Check pick from your closet for \(Int(snapshot.temperature.rounded()))°C and \(snapshot.conditionLabel(l).lowercased()) skies.",
+                table: "Home"
+            )
         }
         if weather.isLoading {
-            return "Describe the day, or let Fit Check pick from your closet once the weather loads."
+            return l("Describe the day, or let Fit Check pick from your closet once the weather loads.", table: "Home")
         }
-        return "Describe the day, or let Fit Check pick from your closet. Local conditions aren't available, so it'll assume a mild day."
+        return l("Describe the day, or let Fit Check pick from your closet. Local conditions aren't available, so it'll assume a mild day.", table: "Home")
     }
 
     private func submit() {

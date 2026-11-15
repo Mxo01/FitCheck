@@ -117,6 +117,14 @@ Where to change what:
 | Add a screen | A folder under `FitCheck/Features/`, then `xcodegen generate` |
 | Restyle the app | [`Theme`](FitCheck/DesignSystem/Theme.swift) and [`GlassComponents`](FitCheck/DesignSystem/GlassComponents.swift) |
 
+#### Languages
+
+English and Italian ship. **Settings › Language** offers *System*, *English* and *Italiano*: **System follows the device**, including the per-app language iOS sets for Fit Check in the system's own Settings, and the in-app choice overrides both. Everything on screen reads the same resolved value — the catalog copy, the dates, and the language the stylist and the classifier are asked to answer in — so a label and a formatted date cannot disagree about which language is on.
+
+Which languages Apple Intelligence can reply in is the system's list, not the app's. When the resolved language is not on it, the interface stays localised, the model answers in English, and the result screen says so instead of presenting an English look as if it were Italian.
+
+Demo content in [`Mocks/`](Mocks/README.md) stays English: it is data, not copy.
+
 ---
 
 ### 🛠️ Tech Stack

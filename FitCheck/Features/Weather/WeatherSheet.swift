@@ -13,6 +13,7 @@ struct WeatherSheet: View {
     /// the same fetch the pill waits on, not a second one of its own.
     @Environment(WeatherService.self) private var weather
     @Environment(\.theme) private var theme
+    @Environment(\.localization) private var l
 
     /// A reading goes stale on the hour, so a minute is fine enough grain to
     /// catch the mark while the sheet is open, and coarse enough to cost
@@ -51,6 +52,7 @@ struct WeatherSheet: View {
                 .presentationBackground(theme.cardSecondary)
                 .environment(weather)
                 .environment(\.theme, theme)
+                .environment(\.localization, l)
         }
     }
 
@@ -70,7 +72,7 @@ struct WeatherSheet: View {
                 }
 
                 HStack(alignment: .top, spacing: 2) {
-                    Text("\(Int(snapshot.temperature.rounded()))")
+                    Text(Int(snapshot.temperature.rounded()), format: .number)
                         .font(.system(size: 52, weight: .light))
                         .foregroundStyle(theme.foreground)
                     Text("°C")
@@ -79,7 +81,11 @@ struct WeatherSheet: View {
                         .padding(.top, 6)
                 }
 
-                Text(snapshot.condition)
+                // The condition is the provider's word for the sky, resolved
+                // into the language of the screen rather than shown as it
+                // arrived: Open-Meteo answers in English, and the WMO names it
+                // uses are catalogued in `Weather`.
+                Text(snapshot.conditionLabel(l))
                     .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(theme.foregroundSecondary)
             }
@@ -98,14 +104,14 @@ struct WeatherSheet: View {
             .padding(.top, 16)
 
         HStack(alignment: .top, spacing: 0) {
-            metric("Feels", snapshot.feelsLikeLabel)
-            metric("High / Low", snapshot.highLowLabel)
-            metric("Rain", snapshot.precipitationLabel)
-            metric("Wind", snapshot.windLabel)
+            metric(l("Feels", table: "Weather"), snapshot.feelsLikeLabel)
+            metric(l("High / Low", table: "Weather"), snapshot.highLowLabel)
+            metric(l("Rain", table: "Weather"), snapshot.precipitationLabel)
+            metric(l("Wind", table: "Weather"), snapshot.windLabel)
         }
         .padding(.top, 14)
 
-        Text("Read from Open-Meteo for your rounded coordinates. The stylist weighs the feels-like value alongside the reading.")
+        Text(l("Read from Open-Meteo for your rounded coordinates. The stylist weighs the feels-like value alongside the reading.", table: "Weather"))
             .font(.system(size: 13))
             .lineSpacing(2)
             .foregroundStyle(theme.foregroundTertiary)
@@ -128,7 +134,11 @@ struct WeatherSheet: View {
             HStack(spacing: 8) {
                 Image(systemName: "exclamationmark.circle.fill")
                     .foregroundStyle(.white, Theme.orange)
-                Text("This reading is \(snapshot.ageLabel(at: now)).")
+                // The age comes from the catalog rather than being assembled
+                // from fragments: "1 hour old" and "2 hours old" are one key
+                // with variations, and Italian puts the number and the unit the
+                // other way round.
+                Text(snapshot.ageCopy(l, at: now))
                     .font(.system(size: 13))
                     .foregroundStyle(Color(hex: 0x8A5A00))
                     .fixedSize(horizontal: false, vertical: true)
@@ -152,7 +162,7 @@ struct WeatherSheet: View {
     @ViewBuilder
     private var retry: some View {
         if !weather.isLoading {
-            GlassButton(title: "Try again", systemImage: "arrow.clockwise", height: 44) {
+            GlassButton(title: l("Try again", table: "Weather"), systemImage: "arrow.clockwise", height: 44) {
                 Task { await weather.refresh() }
             }
             .accessibilityIdentifier("weatherRetry")
@@ -165,11 +175,11 @@ struct WeatherSheet: View {
                 .controlSize(.large)
                 .padding(.bottom, 4)
 
-            Text("Reading conditions…")
+            Text(l("Reading conditions…", table: "Weather"))
                 .font(.system(size: 22, weight: .bold))
                 .foregroundStyle(theme.foreground)
 
-            Text("Fetching the forecast for your rounded coordinates. Suggestions work without it — they just assume a mild day.")
+            Text(l("Fetching the forecast for your rounded coordinates. Suggestions work without it — they just assume a mild day.", table: "Weather"))
                 .font(.system(size: 14))
                 .lineSpacing(2)
                 .foregroundStyle(theme.foregroundSecondary)
@@ -185,17 +195,20 @@ struct WeatherSheet: View {
                 .foregroundStyle(theme.foregroundTertiary)
                 .padding(.bottom, 4)
 
-            Text("Weather unavailable")
+            Text(l("Weather unavailable", table: "Weather"))
                 .font(.system(size: 22, weight: .bold))
                 .foregroundStyle(theme.foreground)
 
-            Text(error?.localizedDescription
-                 ?? "Fit Check couldn't read local conditions.")
+            // The failure's sentence, in the language on screen: the error is a
+            // value carrying a key, and this is the view that knows the
+            // language — the service cannot resolve one without speaking the
+            // device's.
+            Text(WeatherFetchError.sentence(error, l))
                 .font(.system(size: 14))
                 .lineSpacing(2)
                 .foregroundStyle(theme.foregroundSecondary)
 
-            Text("Until conditions load, suggestions assume a mild day.")
+            Text(l("Until conditions load, suggestions assume a mild day.", table: "Weather"))
                 .font(.system(size: 13))
                 .foregroundStyle(theme.foregroundTertiary)
                 .padding(.top, 4)
@@ -214,7 +227,7 @@ struct WeatherSheet: View {
     /// place to name. Not a search product — there is no history and nothing is
     /// saved, so it stays a single row.
     private var setPlace: some View {
-        GlassButton(title: "Set a place", systemImage: "mappin.and.ellipse", height: 44) {
+        GlassButton(title: l("Set a place", table: "Weather"), systemImage: "mappin.and.ellipse", height: 44) {
             isNamingPlace = true
         }
         .accessibilityIdentifier("weatherSetPlace")
@@ -222,7 +235,9 @@ struct WeatherSheet: View {
 
     private func metric(_ label: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(label.uppercased())
+            // Case mapping is a language rule, so the eyebrow uppercases in the
+            // locale on screen rather than the device's.
+            Text(label.uppercased(with: l.locale))
                 .font(.system(size: 11))
                 .tracking(0.4)
                 .foregroundStyle(theme.foregroundTertiary)
@@ -248,6 +263,7 @@ private struct PlaceSearchSheet: View {
     @Environment(WeatherService.self) private var weather
     @Environment(\.theme) private var theme
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.localization) private var l
 
     @State private var query = ""
     @State private var suggestions: [PlaceSuggestion] = []
@@ -261,12 +277,12 @@ private struct PlaceSearchSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Set a place")
+            Text(l("Set a place", table: "Weather"))
                 .font(.system(size: 22, weight: .bold))
                 .foregroundStyle(theme.foreground)
                 .padding(.top, SheetMetrics.topPadding)
 
-            Text("Type a town and Fit Check reads the forecast for it instead of your location.")
+            Text(l("Type a town and Fit Check reads the forecast for it instead of your location.", table: "Weather"))
                 .font(.system(size: 14))
                 .lineSpacing(2)
                 .foregroundStyle(theme.foregroundSecondary)
@@ -295,7 +311,7 @@ private struct PlaceSearchSheet: View {
                 .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(theme.foregroundSecondary)
 
-            TextField("Town or city", text: $query)
+            TextField(l("Town or city", table: "Weather"), text: $query)
                 .font(.system(size: 16))
                 .foregroundStyle(theme.foreground)
                 .textInputAutocapitalization(.words)
@@ -319,13 +335,13 @@ private struct PlaceSearchSheet: View {
             // The lookup reports a failure the same way it reports a miss, and
             // both are answered honestly: nothing came back, so nothing is
             // claimed.
-            Text("Nothing matched “\(query.trimmingCharacters(in: .whitespacesAndNewlines))”.")
+            Text(l("Nothing matched “\(query.trimmingCharacters(in: .whitespacesAndNewlines))”.", table: "Weather"))
                 .font(.system(size: 13))
                 .foregroundStyle(theme.foregroundTertiary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 6)
         } else {
-            Text("Type at least two letters.")
+            Text(l("Type at least two letters.", table: "Weather"))
                 .font(.system(size: 13))
                 .foregroundStyle(theme.foregroundTertiary)
                 .padding(.top, 6)
@@ -336,7 +352,7 @@ private struct PlaceSearchSheet: View {
         HStack(spacing: 9) {
             ProgressView()
                 .controlSize(.small)
-            Text("Looking for places…")
+            Text(l("Looking for places…", table: "Weather"))
                 .font(.system(size: 13))
                 .foregroundStyle(theme.foregroundSecondary)
         }

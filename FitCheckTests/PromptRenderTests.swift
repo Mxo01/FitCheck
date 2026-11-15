@@ -151,6 +151,10 @@ struct PromptRenderTests {
     /// The style the Settings tab calls "Smart Casual".
     private static let preferredStyle = "Smart Casual"
 
+    /// The language the answer is asked in: British English, the locale the
+    /// prompt used to be pinned to, so no existing assertion changed shape.
+    private static let language = "en_GB"
+
     /// A request for the template. `garments` stays empty because `render`
     /// reads the catalogue, not the request's own list: the caller has already
     /// turned them into one.
@@ -166,6 +170,7 @@ struct PromptRenderTests {
             coldSensitivity: Self.coldSensitivity,
             preferredStyle: Self.preferredStyle,
             lookScope: .simple,
+            language: Self.language,
             excluding: excluding,
             now: Self.fixedMoment
         )
@@ -300,7 +305,7 @@ struct PromptRenderTests {
     func instructionsQuoteTheScopeCap(reading: ScopeReading) {
         let testSubject = StylistPrompt.self
 
-        let instructions = testSubject.instructions(for: reading.scope)
+        let instructions = testSubject.instructions(for: reading.scope, language: Self.language)
 
         #expect(instructions.contains("At most \(reading.scope.maximumElements) garments"))
     }
@@ -314,7 +319,7 @@ struct PromptRenderTests {
         let testSubject = StylistPrompt.self
         let other = try #require(Self.scopes.first { $0.scope != reading.scope })
 
-        let instructions = testSubject.instructions(for: reading.scope)
+        let instructions = testSubject.instructions(for: reading.scope, language: Self.language)
 
         #expect(instructions.contains("\"\(reading.scope.rawValue)\""))
         #expect(!instructions.contains("\"\(other.scope.rawValue)\""), "the other scope's paragraph was in the same instructions")
@@ -324,7 +329,7 @@ struct PromptRenderTests {
     func instructionsLeaveTheChoiceToTheModel(reading: ScopeReading) {
         let testSubject = StylistPrompt.self
 
-        let instructions = testSubject.instructions(for: reading.scope)
+        let instructions = testSubject.instructions(for: reading.scope, language: Self.language)
 
         #expect(!instructions.contains("Shirt"))
         #expect(!instructions.contains("Coat"))
@@ -368,6 +373,10 @@ struct GeneratorParsingTests {
         static let unreadable = "Apple Intelligence answered with something Fit Check couldn't read. Try again."
         static let concurrentRequest = "Another request is still running. Try again in a moment."
     }
+
+    /// The language the answer is asked in. The empty-closet guard runs before
+    /// any prompt is written, so only the value has to be present.
+    private static let language = "en_GB"
 
     /// One reason the model is out of reach, with the title, the sentence and
     /// the retry the screen promises for it. All three are pinned: they are what
@@ -498,7 +507,8 @@ struct GeneratorParsingTests {
                 occasion: Wording.ask,
                 coldSensitivity: 50,
                 preferredStyle: "Smart Casual",
-                lookScope: .complete
+                lookScope: .complete,
+                language: Self.language
             )
         )
 

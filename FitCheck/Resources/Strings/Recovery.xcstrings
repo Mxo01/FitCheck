@@ -1,0 +1,118 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Cancel" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Annulla"
+          }
+        }
+      }
+    },
+    "Fit Check can't open your closet." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fit Check can't open your closet."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fit Check non riesce ad aprire il tuo armadio."
+          }
+        }
+      }
+    },
+    "Start over" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start over"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ricomincia"
+          }
+        }
+      }
+    },
+    "Start over?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Start over?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ricominciare?"
+          }
+        }
+      }
+    },
+    "Starting over replaces that file. The garments and outfits saved in it can't be recovered." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Starting over replaces that file. The garments and outfits saved in it can't be recovered."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ricominciare sostituisce quel file. I capi e i look salvati al suo interno non si possono recuperare."
+          }
+        }
+      }
+    },
+    "The closet and outfits in that file are deleted permanently. This can't be undone." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The closet and outfits in that file are deleted permanently. This can't be undone."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’armadio e i look in quel file vengono eliminati definitivamente. L’operazione non si può annullare."
+          }
+        }
+      }
+    },
+    "The closet file on this iPhone can't be read: it was written by a different version of Fit Check, or it is damaged. Its garments and outfits are unavailable." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The closet file on this iPhone can't be read: it was written by a different version of Fit Check, or it is damaged. Its garments and outfits are unavailable."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il file dell’armadio su questo iPhone non è leggibile: è stato scritto da una versione diversa di Fit Check oppure è danneggiato. I suoi capi e i look non sono disponibili."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

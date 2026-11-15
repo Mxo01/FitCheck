@@ -8,6 +8,7 @@ struct AddGarmentFlow: View {
     @Environment(AppState.self) private var app
     @Environment(\.theme) private var theme
     @Environment(\.modelContext) private var context
+    @Environment(\.localization) private var l
 
     @State private var camera = CameraController()
     @State private var pickerItem: PhotosPickerItem?
@@ -96,7 +97,11 @@ struct AddGarmentFlow: View {
     private func loadFromLibrary(_ item: PhotosPickerItem) async {
         guard let data = try? await item.loadTransferable(type: Data.self),
               let image = UIImage(data: data) else {
-            app.showToast(.error, "Couldn't read that photo", "Try another image")
+            app.showToast(
+                .error,
+                l("Couldn't read that photo", table: "AddGarment"),
+                l("Try another image", table: "AddGarment")
+            )
             return
         }
         await process(image)
@@ -116,7 +121,11 @@ struct AddGarmentFlow: View {
             lastCutout = cutout
             app.processingStep = 2
 
-            let candidate = try await GarmentClassifier.classify(cutout: cutout, original: photo)
+            let candidate = try await GarmentClassifier.classify(
+                cutout: cutout,
+                original: photo,
+                language: l.modelLanguage
+            )
             guard isStillProcessing(photo) else { return }
             app.processingStep = 3
 
@@ -161,7 +170,7 @@ struct AddGarmentFlow: View {
             return
         }
         app.candidate = GarmentCandidate(
-            name: "New Garment",
+            name: l("New Garment", table: "AddGarment"),
             category: .tops,
             warmth: .allSeason,
             // Left unset rather than guessed: the wearer can fill them in,
@@ -188,7 +197,11 @@ struct AddGarmentFlow: View {
         let originalData = candidate.original?.jpegData(compressionQuality: 0.85)
 
         if candidate.cutout != nil, cutoutData == nil {
-            app.showToast(.warning, "Kept the original photo", "The cut-out couldn't be saved")
+            app.showToast(
+                .warning,
+                l("Kept the original photo", table: "AddGarment"),
+                l("The cut-out couldn't be saved", table: "AddGarment")
+            )
         }
 
         let item = ClothingItem(
@@ -213,7 +226,11 @@ struct AddGarmentFlow: View {
         app.candidate = nil
         app.tab = .closet
         app.filter = nil
-        app.showToast(.success, "Added to your closet", "\(candidate.name) · \(candidate.category.label)")
+        app.showToast(
+            .success,
+            l("Added to your closet", table: "AddGarment"),
+            l("\(candidate.name) · \(candidate.category.localizedLabel(l))", table: "AddGarment")
+        )
     }
 
     /// Only asks when there is something to lose. Cancelling from the
@@ -226,8 +243,8 @@ struct AddGarmentFlow: View {
         }
 
         app.confirm(
-            message: "The photo and the detected details will be discarded. The garment won't be added to your closet.",
-            action: "Discard Photo",
+            message: l("The photo and the detected details will be discarded. The garment won't be added to your closet.", table: "AddGarment"),
+            action: l("Discard Photo", table: "AddGarment"),
             perform: close
         )
     }
@@ -249,12 +266,14 @@ struct CaptureView: View {
     let onShoot: () -> Void
     let onCancel: () -> Void
 
+    @Environment(\.localization) private var l
+
     var body: some View {
         ZStack {
             Color(hex: 0x0A0A0C).ignoresSafeArea()
 
             VStack(spacing: 0) {
-                CaptureChrome(title: "New Item", onCancel: onCancel)
+                CaptureChrome(title: l("New Item", table: "AddGarment"), onCancel: onCancel)
 
                 ZStack {
                     switch camera.status {
@@ -262,11 +281,14 @@ struct CaptureView: View {
                         CameraPreview(session: camera.session)
                     case .denied:
                         unavailable(
-                            "Camera access is off",
-                            "Enable it in Settings to photograph garments."
+                            l("Camera access is off", table: "AddGarment"),
+                            l("Enable it in Settings to photograph garments.", table: "AddGarment")
                         )
-                    case .failed(let reason):
-                        unavailable("Camera unavailable", reason)
+                    case .failed:
+                        unavailable(
+                            l("Camera unavailable", table: "AddGarment"),
+                            l("No camera is available on this device.", table: "AddGarment")
+                        )
                     case .idle:
                         ProgressView().tint(.white)
                     }
@@ -311,7 +333,7 @@ struct CaptureView: View {
             HStack(spacing: 9) {
                 Image(systemName: "info.circle")
                     .font(.system(size: 15))
-                Text("Lay the garment flat on a plain surface. One item per photo.")
+                Text(l("Lay the garment flat on a plain surface. One item per photo.", table: "AddGarment"))
                     .font(.system(size: 13.5))
                     .lineSpacing(1.5)
             }
@@ -362,9 +384,11 @@ struct CaptureChrome: View {
     let onCancel: () -> Void
     var cancelTint: Color = .white.opacity(0.9)
 
+    @Environment(\.localization) private var l
+
     var body: some View {
         HStack {
-            Button("Cancel", action: onCancel)
+            Button(l("Cancel", table: "AddGarment"), action: onCancel)
                 .font(.system(size: 17))
                 .foregroundStyle(cancelTint)
                 .buttonStyle(.plain)
@@ -377,7 +401,7 @@ struct CaptureChrome: View {
 
             Spacer()
 
-            Text("Save")
+            Text(l("Save", table: "AddGarment"))
                 .font(.system(size: 17))
                 .foregroundStyle(.white.opacity(0.25))
         }

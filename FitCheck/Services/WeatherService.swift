@@ -21,6 +21,23 @@ struct WeatherSnapshot: Equatable, Sendable {
         "\(Int(temperature.rounded()))°C \(condition.lowercased())"
     }
 
+    /// The sky in the wearer's language, for the screens that show it.
+    ///
+    /// The provider answers the condition in English — Open-Meteo's WMO
+    /// vocabulary, WeatherKit's own wording — and it is stored that way,
+    /// because it describes the reading rather than a piece of copy:
+    /// `summary` goes into a saved outfit and must not change with the
+    /// language on screen afterwards. The word a person reads is therefore
+    /// resolved here, where the reading is drawn, through the `Weather`
+    /// catalog and in the language the screen is already speaking.
+    ///
+    /// A condition with no entry comes back as the provider wrote it, which is
+    /// what a provider whose wording has not been catalogued yet does: the
+    /// word still describes the sky, it just hasn't been translated.
+    func conditionLabel(_ l: Localization) -> String {
+        l(String.LocalizationValue(condition), table: "Weather")
+    }
+
     var temperatureLabel: String { "\(Int(temperature.rounded()))°" }
     var feelsLikeLabel: String { "\(Int(feelsLike.rounded()))°" }
     var highLowLabel: String { "\(Int(high.rounded()))° / \(Int(low.rounded()))°" }
@@ -44,8 +61,26 @@ struct WeatherSnapshot: Equatable, Sendable {
 
     /// How far behind the clock the reading is, in the banner's wording.
     func ageLabel(at now: Date) -> String {
-        let hours = Int(now.timeIntervalSince(retrievedAt) / 3600)
+        let hours = hoursBehind(at: now)
         return hours < 1 ? "just now" : "\(hours) hour\(hours == 1 ? "" : "s") old"
+    }
+
+    /// The age as the stale banner words it, from the `Weather` catalog.
+    ///
+    /// The plural belongs in the catalog rather than in a suffix: "1 hour old"
+    /// and "2 hours old" are one key with variations, and Italian puts the
+    /// number and the unit the other way round, so an assembled sentence
+    /// cannot follow it.
+    func ageCopy(_ l: Localization, at now: Date) -> String {
+        let hours = hoursBehind(at: now)
+        guard hours >= 1 else {
+            return l("This reading was taken just now.", table: "Weather")
+        }
+        return l("This reading is \(hours) hours old.", table: "Weather")
+    }
+
+    private func hoursBehind(at now: Date) -> Int {
+        Int(now.timeIntervalSince(retrievedAt) / 3600)
     }
 
     /// Set when this is a stand-in rather than a real reading, so the UI can
@@ -63,22 +98,73 @@ struct WeatherSnapshot: Equatable, Sendable {
     )
 }
 
+/// A failure to read the forecast, carried as a value rather than a sentence.
+///
+/// The wording lives in the `Services` catalog and the lookup happens where the
+/// language is known — the sheet, through `sentence(_:_:)` — because a service
+/// has no `Localization` to read: resolving one here would speak the device's
+/// language instead of the one the wearer picked.
 enum WeatherFetchError: LocalizedError {
     case locationDenied
     case locationUnavailable
     case locationTimedOut
     case weatherUnavailable(String)
 
-    var errorDescription: String? {
+    /// The one catalog these sentences live in.
+    private static let table = "Services"
+
+    /// The keys, written once so every reader below resolves the same wording.
+    private enum Key {
+        static let locationDenied: String.LocalizationValue =
+            "Location access is off, so Fit Check can't read local conditions."
+        static let locationUnavailable: String.LocalizationValue =
+            "Couldn't determine your location."
+        static let locationTimedOut: String.LocalizationValue =
+            "Location took too long to answer. Check that Location Services is on and try again."
+        /// The sheet's stand-in for a failure it has not recorded yet.
+        static let noReading: String.LocalizationValue =
+            "Fit Check couldn't read local conditions."
+        /// What the sheet says when the provider's answer failed. The
+        /// provider's own English detail stays on the error, not on screen.
+        static let weatherUnavailable: String.LocalizationValue =
+            "Fit Check couldn't read the forecast. Try again."
+    }
+
+    /// The sentence this failure is shown with, in the wearer's language.
+    ///
+    /// `.weatherUnavailable` carries the provider's raw reason, which is
+    /// English technical detail — it is kept on the error for logs and tests,
+    /// and the screen gets one calm sentence it can act on instead.
+    func message(_ localization: Localization) -> String {
         switch self {
         case .locationDenied:
-            "Location access is off, so Fit Check can't read local conditions."
+            localization.string(Key.locationDenied, table: Self.table)
         case .locationUnavailable:
-            "Couldn't determine your location."
+            localization.string(Key.locationUnavailable, table: Self.table)
         case .locationTimedOut:
-            "Location took too long to answer. Check that Location Services is on and try again."
-        case .weatherUnavailable(let reason):
-            reason
+            localization.string(Key.locationTimedOut, table: Self.table)
+        case .weatherUnavailable:
+            localization.string(Key.weatherUnavailable, table: Self.table)
+        }
+    }
+
+    /// The sheet's failure line: this failure's sentence, or the stand-in when
+    /// no failure has been recorded yet.
+    static func sentence(_ error: WeatherFetchError?, _ localization: Localization) -> String {
+        error?.message(localization) ?? localization.string(Key.noReading, table: table)
+    }
+
+    /// The `LocalizedError` sentence.
+    ///
+    /// Nothing on screen reads this any more — the sheet asks `message(_:)`
+    /// with the language it resolved, which the conformance cannot know. It
+    /// still answers in the catalog's source language, and `.weatherUnavailable`
+    /// keeps the provider's own wording verbatim: this is the string a log or
+    /// a test reads to know what actually failed.
+    var errorDescription: String? {
+        switch self {
+        case .weatherUnavailable(let reason): return reason
+        case .locationDenied, .locationUnavailable, .locationTimedOut: return message(.english)
         }
     }
 }
@@ -274,6 +360,10 @@ final class WeatherService: NSObject {
                 low: reading.low,
                 precipitationChance: reading.precipitationChance,
                 windSpeed: reading.windSpeed,
+                // Open-Meteo names the sky in English and it is kept that way:
+                // the condition is what the reading says, and `summary` stores
+                // it verbatim for a saved outfit. The screen resolves its own
+                // wording through `conditionLabel(_:)`.
                 condition: reading.condition,
                 symbolName: reading.symbolName,
                 locationName: place.name,

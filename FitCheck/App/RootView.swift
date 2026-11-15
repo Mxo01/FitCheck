@@ -16,6 +16,12 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
+        // Built once per evaluation, so every string and every
+        // `Text(date, format:)` in this tree reads the same language: the
+        // catalog comes from the code, the format style from the locale, and
+        // the model is asked in the language the screen is already speaking.
+        let localization = Localization(resolving: settings.language)
+
         // `preferredColorScheme` is applied *here*, and the palette is derived
         // one level down from the scheme it produces. Computing both in the
         // same view read the pre-change scheme for one frame, so the ground
@@ -24,6 +30,8 @@ struct RootView: View {
             .environment(app)
             .environment(settings)
             .environment(weather)
+            .environment(\.localization, localization)
+            .environment(\.locale, localization.locale)
             .preferredColorScheme(settings.appearance.colorScheme)
             // The launch refresh. Skipped in the unit-test host, which is this
             // same app: the suite would otherwise ask for a location and call
@@ -45,19 +53,35 @@ struct RootView: View {
             }
             // Keeps the scheduled reminder in step with the setting. Quietly:
             // a launch never prompts for notifications on its own.
-            .task(id: reminderKey) {
+            .task(id: reminderKey(for: localization)) {
                 guard !FitCheckApp.isUITesting else { return }
                 await ReminderScheduler.sync(
                     enabled: settings.morningReminderEnabled,
                     minutes: settings.reminderMinutes,
-                    asking: false
+                    asking: false,
+                    localization: localization
                 )
             }
     }
 
     /// Changes whenever the reminder should be rescheduled.
-    private var reminderKey: Int {
-        settings.morningReminderEnabled ? settings.reminderMinutes : -1
+    ///
+    /// The language is part of the key because the reminder's body is baked
+    /// into the request when it is scheduled: switching to Italian has to
+    /// re-register it, or the notification keeps the language of the launch
+    /// that first wrote it.
+    private func reminderKey(for localization: Localization) -> ReminderKey {
+        ReminderKey(
+            minutes: settings.morningReminderEnabled ? settings.reminderMinutes : -1,
+            languageCode: localization.code
+        )
+    }
+
+    private struct ReminderKey: Equatable {
+        /// `-1` while the reminder is off: the hour means nothing then, and a
+        /// minute change should not schedule anything.
+        var minutes: Int
+        var languageCode: String
     }
 }
 
@@ -67,6 +91,7 @@ private struct AppContent: View {
     @Environment(WeatherService.self) private var weather
     @Environment(\.colorScheme) private var scheme
     @Environment(\.modelContext) private var context
+    @Environment(\.localization) private var l
 
     /// Sheet heights measured from their own content.
     @State private var weatherSheetHeight: CGFloat = 320
@@ -85,7 +110,9 @@ private struct AppContent: View {
             Tab(value: AppState.Tab.home) {
                 HomeView().tabBackground(theme)
             } label: {
-                tabLabel("Fit Check", symbol: "tshirt", tab: .home)
+                // The app's own name is a key like every other label, and its
+                // value is "Fit Check" in both languages: a name is not copy.
+                tabLabel(l("Fit Check", table: "Shell"), symbol: "tshirt", tab: .home)
             }
             Tab(value: AppState.Tab.closet) {
                 ClosetView()
@@ -96,17 +123,17 @@ private struct AppContent: View {
                     // kept rendering under the selection toolbar.
                     .toolbarVisibility(app.isSelecting ? .hidden : .visible, for: .tabBar)
             } label: {
-                tabLabel("Closet", symbol: "cabinet", tab: .closet)
+                tabLabel(l("Closet", table: "Shell"), symbol: "cabinet", tab: .closet)
             }
             Tab(value: AppState.Tab.outfits) {
                 OutfitsView().tabBackground(theme)
             } label: {
-                tabLabel("Outfits", symbol: "heart", tab: .outfits)
+                tabLabel(l("Outfits", table: "Shell"), symbol: "heart", tab: .outfits)
             }
             Tab(value: AppState.Tab.settings) {
                 SettingsView().tabBackground(theme)
             } label: {
-                tabLabel("Settings", symbol: "gearshape", tab: .settings)
+                tabLabel(l("Settings", table: "Shell"), symbol: "gearshape", tab: .settings)
             }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
@@ -203,13 +230,16 @@ private struct AppContent: View {
         app.detailItem = nil
 
         app.confirm(
-            message: "“\(name)” will be removed from your closet. Saved outfits using it will lose this piece.",
-            action: "Delete Garment"
+            message: l(
+                "“\(name)” will be removed from your closet. Saved outfits using it will lose this piece.",
+                table: "Shell"
+            ),
+            action: l("Delete Garment", table: "Shell")
         ) {
             app.forget([item.persistentModelID])
             context.delete(item)
             try? context.save()
-            app.showToast(.success, "Garment deleted", name)
+            app.showToast(.success, l("Garment deleted", table: "Shell"), name)
         }
     }
 }
@@ -230,6 +260,7 @@ struct SelectionToolbar: View {
     @Environment(AppState.self) private var app
     @Environment(\.theme) private var theme
     @Environment(\.modelContext) private var context
+    @Environment(\.localization) private var l
 
     @Query private var items: [ClothingItem]
 
@@ -242,20 +273,22 @@ struct SelectionToolbar: View {
                 // while it lasts.
                 action(
                     symbol: "xmark",
-                    label: "Cancel",
+                    label: l("Cancel", table: "Shell"),
                     tint: theme.foregroundSecondary,
                     perform: cancel
                 )
                 action(
                     symbol: "trash",
-                    label: app.selectedIDs.isEmpty ? "Delete" : "Delete \(app.selectedIDs.count)",
+                    label: app.selectedIDs.isEmpty
+                        ? l("Delete", table: "Shell")
+                        : l("Delete \(app.selectedIDs.count)", table: "Shell"),
                     tint: Theme.red,
                     isEnabled: !app.selectedIDs.isEmpty,
                     perform: askDelete
                 )
                 // The confirmation's own action reads "Delete 5" too; without
                 // a distinct name the two are indistinguishable to VoiceOver.
-                .accessibilityLabel("Delete selected garments")
+                .accessibilityLabel(l("Delete selected garments", table: "Shell"))
             }
             .frame(height: 68)
             .glassEffect(.regular, in: .rect(cornerRadius: 26))
@@ -303,7 +336,11 @@ struct SelectionToolbar: View {
     private func askDelete() {
         let count = app.selectedIDs.count
         guard count > 0 else {
-            app.showToast(.info, "Nothing selected", "Tap garments to select them")
+            app.showToast(
+                .info,
+                l("Nothing selected", table: "Shell"),
+                l("Tap garments to select them", table: "Shell")
+            )
             return
         }
 
@@ -314,15 +351,25 @@ struct SelectionToolbar: View {
         let context = doomed.first?.modelContext ?? self.context
 
         app.confirm(
-            message: "\(count) garment\(count == 1 ? "" : "s") will be removed from your closet. Saved outfits using them will lose those pieces.",
-            action: "Delete \(count)"
+            // One key with plural variations on each side: Italian spells
+            // "1 capo" and "5 capi", and the sentence around them changes too,
+            // so no fragment can be concatenated here.
+            message: l(
+                "\(count) garment will be removed from your closet. Saved outfits using it will lose this piece.",
+                table: "Shell"
+            ),
+            action: l("Delete \(count)", table: "Shell")
         ) {
             app.forget(Set(doomed.map(\.persistentModelID)))
             for item in doomed { context.delete(item) }
             try? context.save()
             app.selectedIDs = []
             app.isSelecting = false
-            app.showToast(.success, "Garments deleted", "\(count) removed from your closet")
+            app.showToast(
+                .success,
+                l("Garments deleted", table: "Shell"),
+                l("\(count) removed from your closet", table: "Shell")
+            )
         }
     }
 }

@@ -26,12 +26,24 @@ final class Outfit {
         self.items = items
     }
 
-    /// "Saved 30 Aug · 14°C overcast"
-    var metaLabel: String {
-        let date = createdAt.formatted(.dateTime.day().month(.abbreviated))
+    /// "Saved 30 Aug · 14°C overcast", with the date formatted in `l.locale`.
+    ///
+    /// The locale is passed in rather than read from the environment: the
+    /// caption follows the language the interface resolved, which is not
+    /// always the device's own.
+    ///
+    /// Only the "Saved" copy and the date are localised. `weatherSummary` is
+    /// the English conditions string the look recorded at save time
+    /// (`WeatherSnapshot.summary`), and it stays as written: it is data, not
+    /// copy, and re-reading it through today's language would claim a
+    /// forecast the look never saw.
+    func metaLabel(_ l: Localization) -> String {
+        let date = createdAt.formatted(
+            .dateTime.day().month(.abbreviated).locale(l.locale)
+        )
         return weatherSummary.isEmpty
-            ? "Saved \(date)"
-            : "Saved \(date) · \(weatherSummary)"
+            ? l("Saved \(date)", table: "Models")
+            : l("Saved \(date) · \(weatherSummary)", table: "Models")
     }
 
     /// Every item in the look, ordered the way the collage stacks them.

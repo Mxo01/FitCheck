@@ -9,6 +9,7 @@ struct HomeView: View {
     @Environment(WeatherService.self) private var weather
     @Environment(\.theme) private var theme
     @Environment(\.modelContext) private var context
+    @Environment(\.localization) private var l
 
     @Query(sort: \ClothingItem.createdAt, order: .reverse)
     private var items: [ClothingItem]
@@ -95,7 +96,9 @@ struct HomeView: View {
             items: items,
             weather: weather.effectiveSnapshot,
             settings: settings,
-            occasion: occasion ?? (app.query.isEmpty ? nil : app.query)
+            occasion: occasion ?? (app.query.isEmpty ? nil : app.query),
+            language: l.modelLanguage,
+            localization: l
         )
         if weather.snapshot == nil {
             Task { await weather.refresh() }
@@ -110,10 +113,14 @@ struct HomeHeader: View {
     @Environment(AppState.self) private var app
     @Environment(WeatherService.self) private var weather
     @Environment(\.theme) private var theme
+    @Environment(\.localization) private var l
 
     var body: some View {
         HStack {
-            Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+            // The locale is given to the style rather than left to the
+            // device: the interface language can be an override the system
+            // does not know about.
+            Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(l.locale)))
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(theme.foregroundTertiary)
 
@@ -133,7 +140,7 @@ struct HomeHeader: View {
 
                     // An unexplained em-dash reads as a glitch; naming the
                     // state points at the sheet that explains it.
-                    Text(weather.snapshot?.temperatureLabel ?? "No weather")
+                    Text(weather.snapshot?.temperatureLabel ?? l("No weather", table: "Home"))
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(
                             weather.snapshot == nil ? theme.foregroundSecondary : theme.foreground
@@ -165,6 +172,7 @@ struct AskBar: View {
 
     @Environment(AppState.self) private var app
     @Environment(\.theme) private var theme
+    @Environment(\.localization) private var l
 
     var body: some View {
         @Bindable var app = app
@@ -174,7 +182,7 @@ struct AskBar: View {
                 .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(theme.foregroundSecondary)
 
-            TextField("Ask for another look…", text: $app.query)
+            TextField(l("Ask for another look…", table: "Home"), text: $app.query)
                 .font(.system(size: 15.5))
                 .foregroundStyle(theme.foreground)
                 .lineLimit(1)

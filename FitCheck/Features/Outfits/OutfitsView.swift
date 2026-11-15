@@ -10,6 +10,7 @@ struct OutfitsView: View {
     @Environment(AppState.self) private var app
     @Environment(\.theme) private var theme
     @Environment(\.modelContext) private var context
+    @Environment(\.localization) private var l
 
     @Query(sort: \Outfit.createdAt, order: .reverse)
     private var outfits: [Outfit]
@@ -17,7 +18,10 @@ struct OutfitsView: View {
     var body: some View {
         VStack(spacing: 12) {
             HStack {
-                Text("\(outfits.count) saved look\(outfits.count == 1 ? "" : "s")")
+                // One format key with plural variations in both languages:
+                // "1 look salvato" and "3 look salvati" are two forms, not two
+                // fragments concatenated at the call site.
+                Text(l("\(outfits.count) saved look", table: "Outfits"))
                     .font(.system(size: 13))
                     .foregroundStyle(theme.foregroundTertiary)
                 Spacer()
@@ -50,13 +54,13 @@ struct OutfitsView: View {
                     // it — and the record is what keeps the stylist from
                     // suggesting the same pieces again tomorrow.
                     .swipeActions(edge: .leading) {
-                        Button("Wore it", systemImage: "checkmark") {
+                        Button(l("Wore it", table: "Outfits"), systemImage: "checkmark") {
                             markWorn(outfit)
                         }
                         .tint(Theme.green)
                     }
                     .swipeActions(edge: .trailing) {
-                        Button("Delete", systemImage: "trash", role: .destructive) {
+                        Button(l("Delete", table: "Outfits"), systemImage: "trash", role: .destructive) {
                             delete(outfit)
                         }
                         // The destructive role would paint itself red, but the
@@ -74,10 +78,10 @@ struct OutfitsView: View {
     private var emptyState: some View {
         VStack(spacing: 10) {
             HangerIcon(size: 90)
-            Text("No saved outfits")
+            Text(l("No saved outfits", table: "Outfits"))
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(theme.foreground)
-            Text("Tap the heart on a generated look to keep it here.")
+            Text(l("Tap the heart on a generated look to keep it here.", table: "Outfits"))
                 .font(.system(size: 14))
                 .multilineTextAlignment(.center)
                 .foregroundStyle(theme.foregroundSecondary)
@@ -91,7 +95,7 @@ struct OutfitsView: View {
         let now = Date.now
         for item in outfit.items { item.markWorn(on: now) }
         try? (outfit.modelContext ?? context).save()
-        app.showToast(.success, "Marked as worn", outfit.name)
+        app.showToast(.success, l("Marked as worn", table: "Outfits"), outfit.name)
     }
 
     private func delete(_ outfit: Outfit) {
@@ -99,13 +103,16 @@ struct OutfitsView: View {
         let name = outfit.name
 
         app.confirm(
-            message: "“\(name)” will be removed from your saved outfits. The garments stay in your closet.",
-            action: "Delete Outfit"
+            message: l(
+                "“\(name)” will be removed from your saved outfits. The garments stay in your closet.",
+                table: "Outfits"
+            ),
+            action: l("Delete Outfit", table: "Outfits")
         ) {
             if outfit.persistentModelID == app.savedOutfitID { app.savedOutfitID = nil }
             context.delete(outfit)
             try? context.save()
-            app.showToast(.success, "Outfit deleted", name)
+            app.showToast(.success, l("Outfit deleted", table: "Outfits"), name)
         }
     }
 }

@@ -39,6 +39,12 @@ targets:
       path: FitCheck/Info.plist
       properties:
         CFBundleDisplayName: Fit Check
+        # The catalogs the app ships. Declared here rather than inferred so the
+        # bundle advertises both languages to iOS — Settings' per-app language
+        # row, the App Store listing and the system picker read this list.
+        CFBundleLocalizations:
+          - en
+          - it
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait

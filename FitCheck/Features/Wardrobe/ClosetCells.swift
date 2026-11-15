@@ -175,6 +175,7 @@ struct ClosetListRow: View {
 
     @Environment(AppState.self) private var app
     @Environment(\.theme) private var theme
+    @Environment(\.localization) private var l
 
     private var isSelected: Bool {
         app.selectedIDs.contains(item.persistentModelID)
@@ -190,7 +191,7 @@ struct ClosetListRow: View {
                     Text(item.name)
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(theme.foreground)
-                    Text(item.metaLabel)
+                    Text(item.metaLabel(l))
                         .font(.system(size: 13))
                         .foregroundStyle(theme.foregroundSecondary)
                 }
@@ -245,6 +246,7 @@ struct SavedOutfitRow: View {
     private static let tileCornerRadius: CGFloat = 9
 
     @Environment(\.theme) private var theme
+    @Environment(\.localization) private var l
 
     var body: some View {
         // Read once: `collage` walks the relationship, and indexing it per
@@ -285,7 +287,7 @@ struct SavedOutfitRow: View {
                 Text(outfit.name)
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(theme.foreground)
-                Text(outfit.metaLabel)
+                Text(outfit.metaLabel(l))
                     .font(.system(size: 13))
                     .foregroundStyle(theme.foregroundSecondary)
             }
@@ -312,7 +314,7 @@ struct SavedOutfitRow: View {
             .frame(minWidth: 18, minHeight: 18)
             .background(theme.fill, in: .rect(cornerRadius: Self.tileCornerRadius))
             .padding(4)
-            .accessibilityLabel("\(count) more pieces")
+            .accessibilityLabel(l("\(count) more pieces", table: "Wardrobe"))
     }
 }
 
@@ -326,6 +328,7 @@ struct ItemDetailSheet: View {
     @Binding var measuredHeight: CGFloat
 
     @Environment(\.theme) private var theme
+    @Environment(\.localization) private var l
 
     var body: some View {
         // Every field the stylist reads is editable here. A garment saved
@@ -345,17 +348,17 @@ struct ItemDetailSheet: View {
                         .foregroundStyle(theme.foreground)
 
                     HStack(spacing: 6) {
-                        badge(item.category.label)
-                        badge(item.wornLabel)
+                        badge(item.category.localizedLabel(l))
+                        badge(item.wornLabel(l))
                     }
 
-                    Text("COLOUR PALETTE")
+                    Text(l("COLOUR PALETTE", table: "Wardrobe"))
                         .font(.system(size: 11))
                         .tracking(0.5)
                         .foregroundStyle(theme.foregroundTertiary)
                         .padding(.top, 4)
 
-                    Text(item.colours.isEmpty ? "Not detected" : item.colours)
+                    Text(item.colours.isEmpty ? l("Not detected", table: "Wardrobe") : item.colours)
                         .font(.system(size: 14))
                         .foregroundStyle(theme.foreground)
                 }
@@ -367,48 +370,54 @@ struct ItemDetailSheet: View {
                 // The two fields a person can judge on sight, and the ones the
                 // stylist reads first: a misread name or palette had no route
                 // to correction short of deleting the garment.
-                InsetRow(title: "Name") {
-                    TextField("Name", text: $item.name)
+                InsetRow(title: l("Name", table: "Wardrobe")) {
+                    TextField(l("Name", table: "Wardrobe"), text: $item.name)
                         .font(.system(size: 17))
                         .foregroundStyle(theme.foreground)
                         .multilineTextAlignment(.trailing)
                         .tint(theme.foregroundSecondary)
                         .submitLabel(.done)
                 }
-                InsetRow(title: "Colours") {
+                InsetRow(title: l("Colours", table: "Wardrobe")) {
                     // Empty stays empty on the model: the placeholder says the
                     // palette is unrecorded rather than writing a guess into it.
-                    TextField("Not detected", text: $item.colours)
+                    TextField(l("Not detected", table: "Wardrobe"), text: $item.colours)
                         .font(.system(size: 17))
                         .foregroundStyle(theme.foreground)
                         .multilineTextAlignment(.trailing)
                         .tint(theme.foregroundSecondary)
                         .submitLabel(.done)
                 }
-                InsetRow(title: "Category") {
-                    picker(ClothingCategory.allCases, selection: $item.category, label: \.label)
+                InsetRow(title: l("Category", table: "Wardrobe")) {
+                    picker(ClothingCategory.allCases, selection: $item.category) { $0.localizedLabel(l) }
                 }
-                InsetRow(title: "Warmth") {
-                    picker(Warmth.allCases, selection: $item.warmth, label: \.label)
+                InsetRow(title: l("Warmth", table: "Wardrobe")) {
+                    picker(Warmth.allCases, selection: $item.warmth) { $0.localizedLabel(l) }
                 }
-                InsetRow(title: "Season") {
-                    picker(Season.allCases, selection: $item.season, label: \.label)
+                InsetRow(title: l("Season", table: "Wardrobe")) {
+                    picker(Season.allCases, selection: $item.season) { $0.localizedLabel(l) }
                 }
-                InsetRow(title: "Covers") {
-                    picker(BodyArea.allCases, selection: $item.bodyArea, label: \.label)
+                InsetRow(title: l("Covers", table: "Wardrobe")) {
+                    picker(BodyArea.allCases, selection: $item.bodyArea) { $0.localizedLabel(l) }
                 }
-                InsetRow(title: "Role") {
-                    picker(GarmentRole.allCases, selection: $item.role, label: \.label)
+                InsetRow(title: l("Role", table: "Wardrobe")) {
+                    picker(GarmentRole.allCases, selection: $item.role) { $0.localizedLabel(l) }
                 }
-                InsetRow(title: "Last worn", showsDivider: false) {
+                InsetRow(title: l("Last worn", table: "Wardrobe"), showsDivider: false) {
                     HStack(spacing: 10) {
-                        Text(item.lastWornLabel)
+                        Text(item.lastWornLabel(l))
                             .font(.system(size: 17))
                             .foregroundStyle(theme.foregroundSecondary)
                         // The only way a wear gets recorded. Without one, every
                         // garment read "never worn" to the stylist forever.
-                        if item.lastWornLabel != "Today" {
-                            Button("Wore it today") { item.markWorn() }
+                        //
+                        // Compared on the stored date, not on the rendered
+                        // label: a copy comparison stopped meaning "worn today"
+                        // the moment the label came from a catalog. `nil` is
+                        // never worn, which is a wear to record as much as an
+                        // older one is.
+                        if item.daysSinceWorn != 0 {
+                            Button(l("Wore it today", table: "Wardrobe")) { item.markWorn() }
                                 .font(.system(size: 15, weight: .semibold))
                                 .foregroundStyle(Theme.blue)
                                 .buttonStyle(.plain)
@@ -419,7 +428,7 @@ struct ItemDetailSheet: View {
             .padding(.top, 18)
 
             HStack(spacing: 10) {
-                AccentButton(title: "Done", height: 50, action: onClose)
+                AccentButton(title: l("Done", table: "Wardrobe"), height: 50, action: onClose)
 
                 Button(action: onDelete) {
                     Image(systemName: "trash")
@@ -433,7 +442,7 @@ struct ItemDetailSheet: View {
                         }
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Delete garment")
+                .accessibilityLabel(l("Delete garment", table: "Wardrobe"))
             }
             .padding(.top, 16)
         }
@@ -450,14 +459,17 @@ struct ItemDetailSheet: View {
         .onDisappear { try? item.modelContext?.save() }
     }
 
+    /// `label` is a closure rather than a key path: the English form lives on
+    /// the enum for the prompt and the export, and what a person reads is
+    /// `localizedLabel(_:)`, which a key path cannot carry.
     private func picker<Value: Hashable>(
         _ values: [Value],
         selection: Binding<Value>,
-        label: KeyPath<Value, String>
+        label: @escaping (Value) -> String
     ) -> some View {
         Picker("", selection: selection) {
             ForEach(values, id: \.self) { value in
-                Text(value[keyPath: label]).tag(value)
+                Text(label(value)).tag(value)
             }
         }
         .labelsHidden()
@@ -469,12 +481,12 @@ struct ItemDetailSheet: View {
     private func picker<Value: Hashable>(
         _ values: [Value],
         selection: Binding<Value?>,
-        label: KeyPath<Value, String>
+        label: @escaping (Value) -> String
     ) -> some View {
         Picker("", selection: selection) {
-            Text("Not set").tag(Value?.none)
+            Text(l("Not set", table: "Wardrobe")).tag(Value?.none)
             ForEach(values, id: \.self) { value in
-                Text(value[keyPath: label]).tag(Optional(value))
+                Text(label(value)).tag(Optional(value))
             }
         }
         .labelsHidden()

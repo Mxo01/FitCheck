@@ -6,7 +6,10 @@ import SwiftUI
 @MainActor
 @Observable
 final class CameraController: NSObject {
-    enum Status { case idle, authorised, denied, failed(String) }
+    /// `.failed` carries no copy: a controller has no environment and cannot
+    /// know the resolved language, so the sentence lives in the catalog and is
+    /// read by the view that shows it.
+    enum Status { case idle, authorised, denied, failed }
 
     private(set) var status: Status = .idle
     /// True from the shutter press until the photo (or its error) arrives.
@@ -86,7 +89,7 @@ final class CameraController: NSObject {
               session.canAddOutput(output)
         else {
             session.commitConfiguration()
-            status = .failed("No camera is available on this device.")
+            status = .failed
             return
         }
 
