@@ -1,0 +1,3 @@
+Notes are not Swift, so the guard reads past them:
+
+    Text("Fit Check").font(.system(size: 17))
