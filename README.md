@@ -153,6 +153,8 @@ Regenerate the project (`xcodegen generate`) any time `project.yml` changes or a
 
 `FitCheck/Info.plist` is generated from `project.yml`'s `info.properties` and is gitignored: never edit or commit it, and add usage strings there instead. [`FitCheck/PrivacyInfo.xcprivacy`](FitCheck/PrivacyInfo.xcprivacy) is tracked source — the app declares no tracking and no collected data, and lists `UserDefaults` as its only required-reason API.
 
+**Export compliance.** The bundle declares `ITSAppUsesNonExemptEncryption: false`: the app ships no encryption of its own, only HTTPS through the system stack — the forecast request to `WeatherProvider` and nothing else — which is the exempt case, and the declaration is a key under `info.properties` in [`project.yml`](project.yml), so every regenerate and every build carries it rather than an upload that answered the question by hand.
+
 #### Running in the Simulator
 
 Two things behave differently there, and both look like bugs the first time:
