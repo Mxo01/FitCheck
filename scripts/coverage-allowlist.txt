@@ -9,10 +9,10 @@
 # Anything not listed here is expected at 100%. The prose account, entry by
 # entry, is in AGENTS.md under Testing; the two must not disagree.
 #
-# Seeded from the gate measurement on this branch: 221 tests, 38 suites, app
-# target 20.43%.
+# Seeded from the gate measurement on this branch: 230 tests, 39 suites, app
+# target 21.66%.
 
-FitCheck/App/AppState.swift	generate awaits the live model (the seam is #13); the toast dismissal needs a clock the type does not take
+FitCheck/App/AppState.swift	99.10% (221/223): the two uncovered lines are 276 (ToastMessage.id) and 301 (Confirmation.id), the compiler-generated UUID() default initialisers, which xccov reports unexecuted although both types are built in covered tests — an instrumentation gap, not untested behaviour; the OutfitGenerating seam's four outcomes are covered through a stub
 FitCheck/App/FitCheckApp.swift	process wiring: container creation and the store opener and deleter need a launched app
 FitCheck/App/RootView.swift	SwiftUI view body: the tab shell is only reachable from the UI tests
 FitCheck/DesignSystem/GarmentViews.swift	SwiftUI view body: only reachable from the UI tests, the uncovered remainder is layout
