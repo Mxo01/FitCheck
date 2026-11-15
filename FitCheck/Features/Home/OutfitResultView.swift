@@ -10,6 +10,7 @@ struct OutfitResultView: View {
     @Environment(WeatherService.self) private var weather
     @Environment(\.theme) private var theme
     @Environment(\.modelContext) private var context
+    @Environment(\.localization) private var l
 
     var body: some View {
         VStack(spacing: 12) {
@@ -22,7 +23,7 @@ struct OutfitResultView: View {
             // Skip, not "Worn Today": moving on shouldn't cost a claim about
             // what you actually wore.
             HStack(spacing: 10) {
-                AccentButton(title: "Skip", systemImage: "arrow.clockwise", action: onRegenerate)
+                AccentButton(title: l("Skip", table: "Home"), systemImage: "arrow.clockwise", action: onRegenerate)
 
                 Button(action: toggleSaved) {
                     Image(systemName: app.savedOutfitID == nil ? "heart" : "heart.fill")
@@ -36,7 +37,11 @@ struct OutfitResultView: View {
                 // instead of whatever the glass style pads to.
                 .buttonStyle(.plain)
                 .glassEffect(.regular.interactive(), in: .circle)
-                .accessibilityLabel(app.savedOutfitID == nil ? "Save outfit" : "Remove from saved outfits")
+                .accessibilityLabel(
+                    app.savedOutfitID == nil
+                        ? l("Save outfit", table: "Home")
+                        : l("Remove from saved outfits", table: "Home")
+                )
             }
         }
     }
@@ -48,7 +53,7 @@ struct OutfitResultView: View {
             SparkleMark(size: 18)
 
             VStack(alignment: .leading, spacing: 3) {
-                Text("APPLE INTELLIGENCE")
+                Text(l("APPLE INTELLIGENCE", table: "Home"))
                     .font(.system(size: 11, weight: .semibold))
                     .tracking(0.4)
                     .foregroundStyle(theme.foregroundTertiary)
@@ -62,6 +67,8 @@ struct OutfitResultView: View {
                     .lineSpacing(2)
                     .foregroundStyle(theme.foreground)
                     .fixedSize(horizontal: false, vertical: true)
+                ModelLanguageNotice()
+                    .padding(.top, 3)
             }
         }
         .padding(.horizontal, 16)
@@ -84,7 +91,11 @@ struct OutfitResultView: View {
         // rather than gaining a second row.
         if let alreadySaved = OutfitLibrary.existing(matching: items, in: context) {
             app.savedOutfitID = alreadySaved.persistentModelID
-            app.showToast(.info, "Already in your saved outfits", "This look is saved — find it in Outfits")
+            app.showToast(
+                .info,
+                l("Already in your saved outfits", table: "Home"),
+                l("This look is saved — find it in Outfits", table: "Home")
+            )
             return
         }
 
@@ -92,16 +103,26 @@ struct OutfitResultView: View {
         // to file.
         guard let outfit = OutfitLibrary.save(
             items,
-            name: app.lookTitle.isEmpty ? "Today's Look" : app.lookTitle,
+            // A saved look's name outlives this screen, so it is written in the
+            // language that was on screen when it was saved.
+            name: app.lookTitle.isEmpty ? l("Today's Look", table: "Home") : app.lookTitle,
             weatherSummary: weather.snapshot?.summary ?? "",
             in: context
         ) else {
-            app.showToast(.info, "Nothing to save yet", "Style a look first")
+            app.showToast(
+                .info,
+                l("Nothing to save yet", table: "Home"),
+                l("Style a look first", table: "Home")
+            )
             return
         }
 
         app.savedOutfitID = outfit.persistentModelID
-        app.showToast(.success, "Outfit saved", "Find it in the Outfits tab")
+        app.showToast(
+            .success,
+            l("Outfit saved", table: "Home"),
+            l("Find it in the Outfits tab", table: "Home")
+        )
     }
 
     /// Unsaving is the same promise as deleting a garment, so it asks the same
@@ -112,17 +133,26 @@ struct OutfitResultView: View {
         // a captured `self` later gets a stale environment.
         let context = self.context
         let app = self.app
-        let look = app.lookTitle.isEmpty ? "This look" : "“\(app.lookTitle)”"
+        // The name is quoted the way each language quotes it, so the sentence
+        // is one key with the title as its subject rather than two fragments
+        // glued together.
+        let message = app.lookTitle.isEmpty
+            ? l("This look will be removed from your saved outfits. The garments stay in your closet.", table: "Home")
+            : l("“\(app.lookTitle)” will be removed from your saved outfits. The garments stay in your closet.", table: "Home")
 
         app.confirm(
-            message: "\(look) will be removed from your saved outfits. The garments stay in your closet.",
-            action: "Remove Outfit"
+            message: message,
+            action: l("Remove Outfit", table: "Home")
         ) {
             // A row already gone says nothing: it was deleted from the Outfits
             // tab while this look was on screen, and claiming a removal that
             // had already happened would be a lie.
             if OutfitLibrary.remove(savedID, in: context) {
-                app.showToast(.success, "Removed from saved outfits", "The garments stay in your closet")
+                app.showToast(
+                    .success,
+                    l("Removed from saved outfits", table: "Home"),
+                    l("The garments stay in your closet", table: "Home")
+                )
             }
             // Either way the heart is cleared: the look is not saved any more,
             // and saying otherwise would offer to unsave it again.
@@ -141,6 +171,7 @@ struct NoMatchView: View {
 
     @Environment(AppState.self) private var app
     @Environment(\.theme) private var theme
+    @Environment(\.localization) private var l
 
     var body: some View {
         VStack(spacing: 14) {
@@ -148,7 +179,7 @@ struct NoMatchView: View {
                 HangerIcon()
 
                 VStack(spacing: 6) {
-                    Text("No full look for today")
+                    Text(l("No full look for today", table: "Home"))
                         .font(.system(size: 19, weight: .semibold))
                         .foregroundStyle(theme.foreground)
                     Text(app.aiReason)
@@ -157,6 +188,8 @@ struct NoMatchView: View {
                         .multilineTextAlignment(.center)
                         .foregroundStyle(theme.foregroundSecondary)
                         .fixedSize(horizontal: false, vertical: true)
+                    ModelLanguageNotice()
+                        .padding(.top, 2)
                 }
             }
             // No card around it. A glass panel frames *content* — a look, a
@@ -170,10 +203,10 @@ struct NoMatchView: View {
             Spacer(minLength: 16)
 
             VStack(spacing: 10) {
-                AccentButton(title: "Add a garment", systemImage: "plus") {
+                AccentButton(title: l("Add a garment", table: "Home"), systemImage: "plus") {
                     app.addFlow = .camera
                 }
-                GlassButton(title: "Show a partial look", action: showPartial)
+                GlassButton(title: l("Show a partial look", table: "Home"), action: showPartial)
             }
         }
     }
@@ -185,7 +218,11 @@ struct NoMatchView: View {
         let picks = app.partialOutfit
 
         guard !picks.isEmpty else {
-            app.showToast(.info, "Nothing to show yet", "Add a garment to get started")
+            app.showToast(
+                .info,
+                l("Nothing to show yet", table: "Home"),
+                l("Add a garment to get started", table: "Home")
+            )
             return
         }
 
@@ -208,6 +245,7 @@ struct AIUnavailableView: View {
 
     @Environment(AppState.self) private var app
     @Environment(\.theme) private var theme
+    @Environment(\.localization) private var l
 
     private var reason: ModelUnavailability {
         app.modelUnavailability ?? .modelNotReady
@@ -222,11 +260,11 @@ struct AIUnavailableView: View {
                     .frame(height: 56)
 
                 VStack(spacing: 6) {
-                    Text(reason.title)
+                    Text(reason.title(l))
                         .font(.system(size: 19, weight: .semibold))
                         .foregroundStyle(theme.foreground)
                         .multilineTextAlignment(.center)
-                    Text(reason.message)
+                    Text(reason.message(l))
                         .font(.system(size: 14))
                         .lineSpacing(2)
                         .multilineTextAlignment(.center)
@@ -251,13 +289,33 @@ struct AIUnavailableView: View {
             // that promises otherwise — only a way back to the closet.
             VStack(spacing: 10) {
                 if reason.isRetryable {
-                    AccentButton(title: "Try again", systemImage: "arrow.clockwise", action: onRetry)
+                    AccentButton(title: l("Try again", table: "Home"), systemImage: "arrow.clockwise", action: onRetry)
                 }
-                GlassButton(title: "Open your closet") {
+                GlassButton(title: l("Open your closet", table: "Home")) {
                     app.reset()
                     app.tab = .closet
                 }
             }
+        }
+    }
+}
+
+// MARK: - Answer language
+
+/// One calm line for the case the interface is localised but the model is not:
+/// Apple Intelligence's languages are the system's list, not the app's, and a
+/// reply in English presented as if it were Italian would be a quiet lie.
+private struct ModelLanguageNotice: View {
+    @Environment(\.localization) private var l
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        if l.modelSpeaksAnotherLanguage {
+            Text(l("The model can't write in this language yet, so the look is described in English.", table: "Home"))
+                .font(.system(size: 12))
+                .lineSpacing(1)
+                .foregroundStyle(theme.foregroundTertiary)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

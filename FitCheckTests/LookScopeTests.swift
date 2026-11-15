@@ -177,6 +177,11 @@ struct StylistPromptScopeTests {
     /// the head — so the word is spelled here.
     private static let ears = "ears"
 
+    /// The language the answer is asked in. British English is the locale the
+    /// prompt used to be pinned to, so these assertions read the same text they
+    /// always did.
+    private static let language = "en_GB"
+
     /// Same scope, same text: nothing in the instructions reads the clock, the
     /// closet or the wearer, and a prompt that drifted per request would make
     /// every look a coin toss.
@@ -184,8 +189,8 @@ struct StylistPromptScopeTests {
     func instructionsArePure(scope: UserSettings.LookScope) {
         let testSubject = StylistPrompt.self
 
-        let first = testSubject.instructions(for: scope)
-        let second = testSubject.instructions(for: scope)
+        let first = testSubject.instructions(for: scope, language: Self.language)
+        let second = testSubject.instructions(for: scope, language: Self.language)
 
         #expect(first == second)
         #expect(!first.isEmpty)
@@ -196,8 +201,8 @@ struct StylistPromptScopeTests {
     func scopesDiffer() {
         let testSubject = StylistPrompt.self
 
-        let simple = testSubject.instructions(for: .simple)
-        let complete = testSubject.instructions(for: .complete)
+        let simple = testSubject.instructions(for: .simple, language: Self.language)
+        let complete = testSubject.instructions(for: .complete, language: Self.language)
 
         #expect(simple != complete)
     }
@@ -209,14 +214,14 @@ struct StylistPromptScopeTests {
     func instructionsStateTheCap(scope: UserSettings.LookScope) {
         let testSubject = StylistPrompt.self
 
-        #expect(testSubject.instructions(for: scope).contains("At most \(scope.maximumElements) garments"))
+        #expect(testSubject.instructions(for: scope, language: Self.language).contains("At most \(scope.maximumElements) garments"))
     }
 
     /// Completo dresses the wearer area by area, which only means anything if
     /// the areas are actually named and repeats within one are forbidden.
     @Test("Completo names every body area and forbids a duplicate within one")
     func completeNamesTheAreas() {
-        let testSubject = StylistPrompt.instructions(for: .complete)
+        let testSubject = StylistPrompt.instructions(for: .complete, language: Self.language)
 
         for area in Self.namedAreas {
             #expect(
@@ -233,7 +238,7 @@ struct StylistPromptScopeTests {
     /// essentials and stops, and carrying the area list would make it Completo.
     @Test("Semplice carries no area list")
     func simpleDoesNotNameTheAreas() {
-        let testSubject = StylistPrompt.instructions(for: .simple)
+        let testSubject = StylistPrompt.instructions(for: .simple, language: Self.language)
 
         for area in Self.namedAreas {
             #expect(
@@ -250,7 +255,7 @@ struct StylistPromptScopeTests {
     /// accessory only when the weather asks, never to fill a count.
     @Test("Semplice allows an accessory only when the weather asks for one")
     func simpleGatesAccessoriesOnTheWeather() {
-        let testSubject = StylistPrompt.instructions(for: .simple)
+        let testSubject = StylistPrompt.instructions(for: .simple, language: Self.language)
 
         #expect(testSubject.contains(Wording.accessoryRule))
         #expect(testSubject.contains(Wording.accessoriesOut))

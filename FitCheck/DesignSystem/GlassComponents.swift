@@ -116,12 +116,13 @@ struct StyleMeButton: View {
     let action: () -> Void
 
     @Environment(\.theme) private var theme
+    @Environment(\.localization) private var l
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 5) {
                 SparkleMark(size: 13)
-                Text("Style Me")
+                Text(l("Style Me", table: "Common"))
                     .font(.system(size: 13.5, weight: .semibold))
             }
             .foregroundStyle(theme.accentForeground)

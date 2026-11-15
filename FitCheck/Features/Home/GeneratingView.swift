@@ -13,6 +13,7 @@ struct GeneratingView: View {
     @Environment(AppState.self) private var app
     @Environment(WeatherService.self) private var weather
     @Environment(\.theme) private var theme
+    @Environment(\.localization) private var l
 
     var body: some View {
         VStack(spacing: 16) {
@@ -20,16 +21,20 @@ struct GeneratingView: View {
                 VStack(spacing: 8) {
                     ProgressView()
                         .tint(Color(hex: 0x8B7BE8))
-                    Text("Apple Intelligence is styling…")
+                    Text(l("Apple Intelligence is styling…", table: "Home"))
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(theme.foreground)
                 }
 
                 VStack(spacing: 9) {
-                    InputRow(symbol: "text.bubble", label: "Request", value: request)
-                    InputRow(symbol: "clock", label: "When", value: Date.now.formatted(.dateTime.weekday(.wide).hour().minute()))
-                    InputRow(symbol: weather.effectiveSnapshot.symbolName, label: "Weather", value: conditions)
-                    InputRow(symbol: "hanger", label: "Closet", value: "\(garmentCount) garment\(garmentCount == 1 ? "" : "s")")
+                    InputRow(symbol: "text.bubble", label: l("Request", table: "Home"), value: request)
+                    InputRow(
+                        symbol: "clock",
+                        label: l("When", table: "Home"),
+                        value: Date.now.formatted(.dateTime.weekday(.wide).hour().minute().locale(l.locale))
+                    )
+                    InputRow(symbol: weather.effectiveSnapshot.symbolName, label: l("Weather", table: "Home"), value: conditions)
+                    InputRow(symbol: "hanger", label: l("Closet", table: "Home"), value: garmentCountLabel)
                 }
             }
             .padding(.horizontal, 26)
@@ -43,7 +48,7 @@ struct GeneratingView: View {
             // the result lands: same height token, same radius, and a circle
             // where the favourite button goes.
             HStack(spacing: 10) {
-                Text("Skip")
+                Text(l("Skip", table: "Home"))
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(theme.accentForeground)
                     .frame(maxWidth: .infinity)
@@ -61,11 +66,19 @@ struct GeneratingView: View {
 
     private var request: String {
         let ask = app.query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return ask.isEmpty ? "Anything" : ask
+        return ask.isEmpty ? l("Anything", table: "Home") : ask
+    }
+
+    /// A count that inflects: one garment, five garments — `capi` in Italian.
+    private var garmentCountLabel: String {
+        l("\(garmentCount) garment", table: "Home")
     }
 
     private var conditions: String {
-        weather.snapshot.map { "\($0.temperatureLabel) \($0.condition.lowercased())" } ?? "Unknown"
+        // Data, not copy: the temperature, and the provider's condition word
+        // resolved into the language of the screen.
+        weather.snapshot.map { "\($0.temperatureLabel) \($0.conditionLabel(l).lowercased())" }
+            ?? l("Unknown", table: "Home")
     }
 }
 

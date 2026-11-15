@@ -1,0 +1,246 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "Apple Intelligence couldn't finish this. Try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Intelligence couldn't finish this. Try again."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Intelligence non è riuscita a completare l'operazione. Riprova."
+          }
+        }
+      }
+    },
+    "Apple Intelligence is still preparing" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Intelligence is still preparing"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Intelligence si sta ancora preparando"
+          }
+        }
+      }
+    },
+    "Apple Intelligence is switched off" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Intelligence is switched off"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Intelligence è disattivata"
+          }
+        }
+      }
+    },
+    "Apple Intelligence isn't available" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Intelligence isn't available"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apple Intelligence non è disponibile"
+          }
+        }
+      }
+    },
+    "Couldn't determine your location." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't determine your location."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non è stato possibile determinare la tua posizione."
+          }
+        }
+      }
+    },
+    "Couldn't style a look" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't style a look"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Non è stato possibile creare il look"
+          }
+        }
+      }
+    },
+    "Fit Check builds every outfit on this iPhone's own model, and this device doesn't support it." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fit Check builds every outfit on this iPhone's own model, and this device doesn't support it."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fit Check crea ogni outfit con il modello di questo iPhone, e questo dispositivo non lo supporta."
+          }
+        }
+      }
+    },
+    "Fit Check couldn't read local conditions." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fit Check couldn't read local conditions."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fit Check non riesce a leggere le condizioni locali."
+          }
+        }
+      }
+    },
+    "Fit Check couldn't read the forecast. Try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fit Check couldn't read the forecast. Try again."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fit Check non è riuscito a leggere le previsioni. Riprova."
+          }
+        }
+      }
+    },
+    "Location access is off, so Fit Check can't read local conditions." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Location access is off, so Fit Check can't read local conditions."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L'accesso alla posizione è disattivato, quindi Fit Check non riesce a leggere le condizioni locali."
+          }
+        }
+      }
+    },
+    "Location took too long to answer. Check that Location Services is on and try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Location took too long to answer. Check that Location Services is on and try again."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La posizione non ha risposto in tempo. Controlla che i Servizi di localizzazione siano attivi e riprova."
+          }
+        }
+      }
+    },
+    "The model is still downloading in the background. This usually takes a few minutes." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The model is still downloading in the background. This usually takes a few minutes."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il modello si sta ancora scaricando in background. Di solito servono pochi minuti."
+          }
+        }
+      }
+    },
+    "Today's look is a tap away. See what suits the weather." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Today's look is a tap away. See what suits the weather."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il look di oggi è a un tocco. Scopri cosa si addice al meteo."
+          }
+        }
+      }
+    },
+    "Turn it on in Settings › Apple Intelligence & Siri, then come back and try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn it on in Settings › Apple Intelligence & Siri, then come back and try again."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Attivala in Impostazioni › Apple Intelligence e Siri, poi torna e riprova."
+          }
+        }
+      }
+    },
+    "Your closet is empty, so there is nothing to build a look from yet." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your closet is empty, so there is nothing to build a look from yet."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Il tuo armadio è vuoto, quindi non c'è ancora niente con cui creare un look."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

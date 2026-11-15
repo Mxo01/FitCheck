@@ -8,6 +8,7 @@ struct GarmentThumbnail: View {
     var showsCaption = true
 
     @Environment(\.theme) private var theme
+    @Environment(\.localization) private var l
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
@@ -31,7 +32,7 @@ struct GarmentThumbnail: View {
                 }
 
                 if showsCaption {
-                    Text(item.category.label.uppercased())
+                    Text(item.category.localizedLabel(l).uppercased(with: l.locale))
                         .font(.system(size: 8.5, design: .monospaced))
                         .tracking(0.5)
                         .foregroundStyle(theme.foregroundTertiary)
@@ -224,6 +225,7 @@ struct OutfitCollage: View {
     let items: [ClothingItem]
 
     @Environment(\.theme) private var theme
+    @Environment(\.localization) private var l
 
     private let columns = [GridItem(.flexible(), spacing: 12),
                            GridItem(.flexible(), spacing: 12)]
@@ -260,7 +262,7 @@ struct OutfitCollage: View {
                             .font(.system(size: 12.5, weight: .semibold))
                             .foregroundStyle(theme.foreground)
                             .lineLimit(1)
-                        Text(item.category.label.uppercased())
+                        Text(item.category.localizedLabel(l).uppercased(with: l.locale))
                             .font(.system(size: 8.5, design: .monospaced))
                             .tracking(0.5)
                             .foregroundStyle(theme.foregroundTertiary)
@@ -358,6 +360,7 @@ struct ConfirmationLayer: ViewModifier {
     var isActive = true
 
     @Environment(AppState.self) private var app
+    @Environment(\.localization) private var l
 
     func body(content: Content) -> some View {
         // `alert`, not `confirmationDialog`. On iOS 26 the dialog presents here
@@ -375,7 +378,7 @@ struct ConfirmationLayer: ViewModifier {
             Button(confirmation.actionTitle, role: .destructive) {
                 app.acceptConfirmation()
             }
-            Button("Cancel", role: .cancel) {
+            Button(l("Cancel", table: "Wardrobe"), role: .cancel) {
                 app.confirmation = nil
             }
         } message: { confirmation in

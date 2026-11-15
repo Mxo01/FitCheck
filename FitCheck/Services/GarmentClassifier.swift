@@ -56,10 +56,10 @@ struct GarmentDescription {
     )
     var role: String
 
-    @Guide(description: "One or two colour names, comma separated, e.g. \"Indigo, Stone\"")
+    @Guide(description: "One or two colour names, comma separated, never as hex")
     var colours: String
 
-    @Guide(description: "A short shop-style name of two or three words, e.g. \"Olive Wool Overshirt\"")
+    @Guide(description: "A short shop-style name of two or three words")
     var name: String
 }
 
@@ -96,7 +96,7 @@ enum ClassificationError: LocalizedError {
 /// evidence and judges it.
 struct GarmentClassifier {
 
-    static func classify(cutout: UIImage, original: UIImage) async throws -> GarmentCandidate {
+    static func classify(cutout: UIImage, original: UIImage, language: String) async throws -> GarmentCandidate {
         if let reason = ModelUnavailability.current {
             throw ClassificationError.modelUnavailable(reason)
         }
@@ -104,7 +104,7 @@ struct GarmentClassifier {
         let labels = await visionLabels(for: cutout)
         let swatches = GarmentSegmenter.dominantSwatches(in: cutout)
 
-        let session = LanguageModelSession(instructions: Self.instructions)
+        let session = LanguageModelSession(instructions: instructions(language: language))
 
         do {
             let response = try await session.respond(
@@ -153,7 +153,7 @@ struct GarmentClassifier {
 
     // MARK: - Prompting
 
-    private static let instructions = """
+    private static let role = """
         You identify clothing for Fit Check, a wardrobe app, from evidence about \
         a single photographed garment laid flat on a surface.
 
@@ -168,8 +168,8 @@ struct GarmentClassifier {
         • whether a complete outfit needs one of these ("Essential"), whether it \
         goes over them when the day is cold ("Layer"), or whether it is only \
         worn when the weather or the occasion invites it ("Accessory");
-        • what colours it is. Name them the way a clothing label would — \
-        "Indigo", "Ecru", "Charcoal" — never as hex, and at most two.
+        • what colours it is. Name them the way a clothing label would — never \
+        as hex, and at most two.
 
         Judge each of these from the garment in front of you rather than from \
         its kind: a waistcoat and a parka are both worn over a shirt and are \
@@ -180,7 +180,44 @@ struct GarmentClassifier {
         then the garment. Two or three words. No punctuation, no brand names.
         """
 
-    private static func prompt(labels: [String], swatches: [String]) -> String {
+    /// The instructions for one capture: English, like every prompt here, plus
+    /// the one sentence that decides which language the *wearer* reads.
+    ///
+    /// Only the name and the colour names are the wearer's to read. The
+    /// category, warmth, season, body area and role are the app's own stored
+    /// values, so they keep the raw values their guides pin — a translated
+    /// "Essential" would not parse back into `GarmentRole`.
+    ///
+    /// Internal and pure on purpose: a language code in, a string out, with no
+    /// model, no image and no I/O. Behind `classify` this sentence would only be
+    /// reachable from a capture taken on a device that carries the model, and
+    /// neither CI nor the Simulator does — so the one line that decides what
+    /// language a garment comes back in could never be checked.
+    static func instructions(language: String) -> String {
+        """
+        \(role)
+
+        \(answerLanguage(language))
+        """
+    }
+
+    private static func answerLanguage(_ language: String) -> String {
+        """
+        ANSWER LANGUAGE
+        Write the name and the colour names in \(StylistPrompt.languageName(for: language)). \
+        Leave category, warmth, season, bodyArea and role exactly as the values \
+        their guides list, in English.
+        """
+    }
+
+    /// The evidence for one capture: what Vision saw and what the segmenter
+    /// sampled, and nothing else.
+    ///
+    /// There is no language parameter here because the prompt body says nothing
+    /// about language — that sentence belongs to `instructions`, where it sits
+    /// above the answer rather than beside the evidence. Pure and internal for
+    /// the same reason as the instructions: strings in, a string out.
+    static func prompt(labels: [String], swatches: [String]) -> String {
         var lines: [String] = []
 
         lines.append(labels.isEmpty

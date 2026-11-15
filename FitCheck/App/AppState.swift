@@ -115,11 +115,23 @@ final class AppState {
 
     // MARK: - Generation
 
+    /// Asks the stylist for a look. `language` is the one the wearer reads —
+    /// `Localization.modelLanguage`, so the answer is in Italian when the model
+    /// can write it and in English, said aloud on screen, when it cannot. It is
+    /// the caller's value and not a setting read here: the interface language is
+    /// resolved once at the root, and two readings of it could disagree.
+    ///
+    /// `localization` carries the same resolved language *and* the interface's
+    /// code, which the generator needs for its own copy (the empty-closet
+    /// sentence). Required like `language`: a default here would let a call
+    /// site forget it and silently fall back to English.
     func generate(
         items: [ClothingItem],
         weather: WeatherSnapshot,
         settings: UserSettings,
-        occasion: String?
+        occasion: String?,
+        language: String,
+        localization: Localization
     ) {
         generationTask?.cancel()
         withAnimation(.snappy) {
@@ -136,7 +148,9 @@ final class AppState {
             coldSensitivity: settings.coldSensitivity,
             preferredStyle: settings.preferredStyle.rawValue,
             lookScope: settings.lookScope,
-            excluding: exclusionSet
+            language: language,
+            excluding: exclusionSet,
+            localization: localization
         )
         let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.persistentModelID, $0) })
         // A garment deleted while the model was thinking must not come back

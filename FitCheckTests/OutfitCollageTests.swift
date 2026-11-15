@@ -216,6 +216,13 @@ struct OutfitCollageTests {
 
     // MARK: - Saved-at label
 
+    /// The language the caption is asserted in.
+    ///
+    /// Pinned rather than inherited: the date and the "Saved" copy both follow
+    /// the interface language, so an assertion that read the machine's own
+    /// would fail on a simulator set to anything else.
+    private static let english = Localization.english
+
     /// One saved look as the closet cell captions it: the weather suffix is
     /// `nil` when the look was saved without conditions.
     struct MetaFixture: Sendable {
@@ -249,7 +256,7 @@ struct OutfitCollageTests {
         )
         context.insert(testSubject)
 
-        let label = testSubject.metaLabel
+        let label = testSubject.metaLabel(Self.english)
         // The date half is locale-dependent, so the caption is asserted by
         // shape: it opens with "Saved" and a date, and the weather follows
         // only when the look recorded one.

@@ -1,0 +1,628 @@
+import Foundation
+import SwiftData
+import Testing
+@testable import FitCheck
+
+// MARK: - Fixture
+
+/// The fixed facts both suites below share: one instant, one forecast.
+///
+/// The date is pinned from components rather than from a timestamp, so it is
+/// 14 October 2026 in whatever time zone the simulator runs in — a wall clock
+/// is the one thing a date assertion must not depend on. October is chosen
+/// because the two languages spell its name differently ("ottobre" against
+/// "October"), which is what makes "the prompt follows the language" visible.
+private enum Fixture {
+
+    /// 14 October 2026, 08:12 local time.
+    static func moment() throws -> Date {
+        var components = DateComponents()
+        components.year = 2_026
+        components.month = 10
+        components.day = 14
+        components.hour = 8
+        components.minute = 12
+        components.second = 0
+
+        let calendar = Calendar(identifier: .gregorian)
+        return try #require(
+            calendar.date(from: components),
+            "the calendar refused the pinned date"
+        )
+    }
+
+    /// A real reading, so the prompt states one rather than the "unknown" line.
+    static let weather = WeatherSnapshot(
+        temperature: 6,
+        feelsLike: 5,
+        high: 10,
+        low: 3,
+        precipitationChance: 0.2,
+        windSpeed: 12,
+        condition: "Overcast",
+        symbolName: "cloud",
+        locationName: "Milan",
+        retrievedAt: Date(timeIntervalSince1970: 0)
+    )
+
+    /// The header the prompt writes above the moment. Pinned because it is the
+    /// line the date assertions read the moment out of.
+    static let momentHeader = "WHEN AND WHERE"
+}
+
+// MARK: - Reading the text back
+
+/// Turns a rendered prompt or caption into the one fact an assertion is about.
+///
+/// The full sentence is deliberately never pinned: `Date.FormatStyle` owns the
+/// word order and the punctuation, and a test that restated it would fail on a
+/// formatting tweak that changed nothing the app promises. What is pinned is
+/// the language's own spelling of the month, which is the locale's data.
+private enum Probe {
+
+    /// The line under the moment's header: "<date>, <place>".
+    static func momentLine(of prompt: String) -> String? {
+        let lines = prompt
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .map(String.init)
+
+        guard let header = lines.firstIndex(of: Fixture.momentHeader),
+              lines.indices.contains(header + 1)
+        else { return nil }
+
+        return lines[header + 1]
+    }
+
+    /// A month's name in a locale, as Foundation spells it there.
+    ///
+    /// Read through `DateFormatter` rather than `Date.FormatStyle` so the
+    /// expectation comes from Foundation's locale data and not from the code
+    /// under test: the promise is that the caption follows the locale, not
+    /// that it calls one particular API. `style` is a `DateFormatter` pattern —
+    /// "MMMM" for a full name, "MMM" for the abbreviation the caption uses.
+    static func monthName(of date: Date, in locale: Locale, style: String) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.dateFormat = style
+        return letters(of: formatter.string(from: date))
+    }
+
+    /// Letters only, lowercased: a trailing abbreviation period and a capital
+    /// are formatting details, not the language being checked.
+    static func letters(of text: String) -> String {
+        text.filter(\.isLetter).lowercased()
+    }
+
+    /// The prompt as lines, kept with their empty ones so a line count is the
+    /// prompt's own and not the split's.
+    static func lines(of text: String) -> [String] {
+        text.components(separatedBy: "\n")
+    }
+
+    /// The lines two prompts do not share, paired by position.
+    ///
+    /// Index-based rather than a whole-string comparison against a copy: what
+    /// matters is that the language sentence is the *only* line that moves, and
+    /// a copy of the prompt would have to be kept in step with every reworded
+    /// paragraph to say the same thing. Only meaningful once the two prompts
+    /// are known to have the same number of lines.
+    static func differingLines(of first: String, from second: String) -> [(first: String, second: String)] {
+        var differences: [(first: String, second: String)] = []
+        for (firstLine, secondLine) in zip(lines(of: first), lines(of: second)) where firstLine != secondLine {
+            differences.append((firstLine, secondLine))
+        }
+        return differences
+    }
+}
+
+// MARK: - Dates
+
+/// The two places a date reaches a person — the stylist's prompt and a saved
+/// look's caption — and that both follow the language that was resolved, not
+/// the device's own.
+@Suite("Localized date formatting")
+struct LocalizedDateFormattingTests {
+
+    /// One language, and the one it must not be confused with.
+    struct LanguageReading: Sendable, CustomStringConvertible {
+        let label: String
+        let code: String
+        let otherCode: String
+
+        var description: String { label }
+    }
+
+    /// Both catalog languages, so neither is asserted on its own and the two
+    /// cannot quietly become the same text.
+    private static let languages = [
+        LanguageReading(label: "Italian", code: "it", otherCode: "en"),
+        LanguageReading(label: "English", code: "en", otherCode: "it"),
+    ]
+
+    /// The closet is empty on purpose: the moment lives in the request, and no
+    /// garment has to exist for the prompt to be rendered.
+    private var emptyCloset: OutfitGenerator.Catalogue {
+        OutfitGenerator.Catalogue([], limit: OutfitGenerator.catalogueLimit)
+    }
+
+    private func request(language: String, now: Date) -> OutfitGenerator.Request {
+        OutfitGenerator.Request(
+            garments: [],
+            weather: Fixture.weather,
+            occasion: nil,
+            coldSensitivity: 50,
+            preferredStyle: "Smart Casual",
+            lookScope: .complete,
+            language: language,
+            now: now
+        )
+    }
+
+    private func render(language: String, now: Date) -> String {
+        StylistPrompt.render(request(language: language, now: now), catalogue: emptyCloset)
+    }
+
+    // MARK: The prompt
+
+    @Test("The moment is written in the language the answer is asked in", arguments: Self.languages)
+    func momentFollowsTheAnswerLanguage(reading: LanguageReading) throws {
+        let testSubject = StylistPrompt.self
+        let now = try Fixture.moment()
+
+        let rendered = testSubject.render(request(language: reading.code, now: now), catalogue: emptyCloset)
+        let moment = try #require(
+            Probe.momentLine(of: rendered),
+            "the prompt no longer says when and where"
+        )
+
+        let ownMonth = Probe.monthName(of: now, in: Locale(identifier: reading.code), style: "MMMM")
+        let otherMonth = Probe.monthName(of: now, in: Locale(identifier: reading.otherCode), style: "MMMM")
+
+        #expect(
+            Probe.letters(of: moment).contains(ownMonth),
+            "the moment is not written in \(reading.label): \(moment)"
+        )
+        #expect(
+            !Probe.letters(of: moment).contains(otherMonth),
+            "the moment carries the other language's month: \(moment)"
+        )
+    }
+
+    @Test("The same instant reads differently in Italian and in English")
+    func momentDiffersBetweenLanguages() throws {
+        let now = try Fixture.moment()
+
+        let italian = try #require(
+            Probe.momentLine(of: render(language: "it", now: now)),
+            "the Italian prompt no longer says when and where"
+        )
+        let english = try #require(
+            Probe.momentLine(of: render(language: "en", now: now)),
+            "the English prompt no longer says when and where"
+        )
+
+        #expect(italian != english, "the same instant was written identically in both languages")
+    }
+
+    // MARK: The saved look's caption
+
+    /// Deleting a garment nullifies rather than cascades, so a look can be
+    /// built here with no pieces at all: the caption reads its own date.
+    private func makeContext() throws -> ModelContext {
+        let container = try ModelContainer(
+            for: ClothingItem.self, Outfit.self,
+            configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+        )
+        return ModelContext(container)
+    }
+
+    @Test("A saved look's caption dates itself in the language on screen")
+    func captionFollowsTheInterfaceLanguage() throws {
+        let context = try makeContext()
+        let now = try Fixture.moment()
+        let testSubject = Outfit(name: "Test Look", createdAt: now)
+        context.insert(testSubject)
+
+        let italian = Localization(code: "it", modelLanguage: "it")
+        let english = Localization.english
+
+        let italianLabel = testSubject.metaLabel(italian)
+        let englishLabel = testSubject.metaLabel(english)
+
+        let italianMonth = Probe.monthName(of: now, in: Locale(identifier: "it"), style: "MMM")
+        let englishMonth = Probe.monthName(of: now, in: Locale(identifier: "en"), style: "MMM")
+
+        #expect(
+            Probe.letters(of: italianLabel).contains(italianMonth),
+            "the Italian caption does not date itself in Italian: \(italianLabel)"
+        )
+        #expect(
+            !Probe.letters(of: italianLabel).contains(englishMonth),
+            "the Italian caption carries the English month: \(italianLabel)"
+        )
+        #expect(
+            Probe.letters(of: englishLabel).contains(englishMonth),
+            "the English caption does not date itself in English: \(englishLabel)"
+        )
+        #expect(italianLabel != englishLabel, "both languages produced the same caption")
+    }
+}
+
+// MARK: - The language the model is asked for
+
+/// The instructions carry the language, and a language Apple Intelligence
+/// cannot speak falls back to English with the screen told about it.
+///
+/// Nothing here reaches the model: the language check is injected, which is
+/// what `Localization.init(code:modelSupports:)` exists for.
+@Suite("Localization prompt")
+struct LocalizationPromptTests {
+
+    /// One scope, one language, and the word the instructions have to use for
+    /// it. Pinned because it is the sentence the model follows.
+    struct InstructionReading: Sendable, CustomStringConvertible {
+        let label: String
+        let scope: UserSettings.LookScope
+        let language: String
+        let name: String
+        let otherName: String
+
+        var description: String { label }
+    }
+
+    private static let instructionReadings = [
+        InstructionReading(
+            label: "Completo, Italian",
+            scope: .complete,
+            language: "it",
+            name: "Italian",
+            otherName: "English"
+        ),
+        InstructionReading(
+            label: "Completo, English",
+            scope: .complete,
+            language: "en",
+            name: "English",
+            otherName: "Italian"
+        ),
+        InstructionReading(
+            label: "Semplice, Italian",
+            scope: .simple,
+            language: "it",
+            name: "Italian",
+            otherName: "English"
+        ),
+        InstructionReading(
+            label: "Semplice, English",
+            scope: .simple,
+            language: "en",
+            name: "English",
+            otherName: "Italian"
+        ),
+    ]
+
+    /// The copy the instructions carry whatever the language: the stylist's
+    /// role and the cap the schema enforces. A spot check, not a full diff.
+    private static let roleOpening = "You are the stylist for Fit Check"
+
+    private static func capSentence(for scope: UserSettings.LookScope) -> String {
+        "At most \(scope.maximumElements) garments"
+    }
+
+    // MARK: The sentence that names the language
+
+    @Test("The instructions say which language the answer must be written in", arguments: Self.instructionReadings)
+    func instructionsNameTheAnswerLanguage(reading: InstructionReading) {
+        let testSubject = StylistPrompt.self
+
+        let instructions = testSubject.instructions(for: reading.scope, language: reading.language)
+
+        #expect(
+            instructions.contains("Write the title and the message in \(reading.name)"),
+            "\(reading.label): the answer's language is not named"
+        )
+        #expect(
+            !instructions.contains("Write the title and the message in \(reading.otherName)"),
+            "\(reading.label): the instructions ask for the other language"
+        )
+    }
+
+    /// The instructions stay English; only the sentence naming the answer's
+    /// language changes with it. A translated prompt per request would be a
+    /// second thing to keep true, and this is what pins that it isn't one.
+    @Test("The two languages produce the same instructions apart from that one sentence")
+    func onlyTheLanguageSentenceDiffers() throws {
+        let testSubject = StylistPrompt.self
+        let scope = UserSettings.LookScope.complete
+
+        let italianText = testSubject.instructions(for: scope, language: "it")
+        let englishText = testSubject.instructions(for: scope, language: "en")
+
+        #expect(italianText.contains(Self.roleOpening), "the Italian instructions lost the stylist's role")
+        #expect(englishText.contains(Self.roleOpening), "the English instructions lost the stylist's role")
+        #expect(
+            italianText.contains(Self.capSentence(for: scope)),
+            "the Italian instructions lost the scope's cap"
+        )
+        #expect(
+            englishText.contains(Self.capSentence(for: scope)),
+            "the English instructions lost the scope's cap"
+        )
+
+        let italian = Probe.lines(of: italianText)
+        let english = Probe.lines(of: englishText)
+        try #require(
+            italian.count == english.count,
+            "the two languages no longer write the same number of lines"
+        )
+
+        let differences = Probe.differingLines(of: italianText, from: englishText)
+        #expect(
+            differences.count == 1,
+            "\(differences.count) lines differ between the languages, not just the one naming it"
+        )
+
+        let difference = try #require(differences.first, "the two languages produced identical instructions")
+        #expect(difference.first.contains("in Italian"), "the differing line does not name Italian")
+        #expect(difference.second.contains("in English"), "the differing line does not name English")
+    }
+
+    // MARK: A language outside the table
+
+    /// A code the prompt's own table does not carry, and the English name the
+    /// sentence above has to end up with.
+    ///
+    /// The table holds the two catalog languages because they are the ones the
+    /// app ships. A code it has never seen is not a look to be dropped: the
+    /// name is asked of `Locale`, and a code no language carries comes back as
+    /// itself rather than as a guess.
+    struct UnlistedLanguageReading: Sendable, CustomStringConvertible {
+        let label: String
+        let code: String
+        let name: String
+
+        var description: String { label }
+    }
+
+    private static let unlistedLanguages = [
+        UnlistedLanguageReading(label: "French, a language with no catalog", code: "fr", name: "French"),
+        UnlistedLanguageReading(label: "A code no language carries", code: "zz", name: "zz"),
+    ]
+
+    @Test("A language the table does not carry is named by the system", arguments: Self.unlistedLanguages)
+    func unlistedLanguageIsNamedByTheSystem(reading: UnlistedLanguageReading) {
+        let testSubject = StylistPrompt.self
+
+        #expect(
+            testSubject.languageName(for: reading.code) == reading.name,
+            "\(reading.label): \(reading.code) was named \(testSubject.languageName(for: reading.code))"
+        )
+
+        let instructions = testSubject.instructions(for: .complete, language: reading.code)
+        #expect(
+            instructions.contains("Write the title and the message in \(reading.name)"),
+            "\(reading.label): the answer's language is not named"
+        )
+    }
+
+    // MARK: The fallback
+
+    /// One interface language, the answer the model gives about it, and what
+    /// the app must then believe.
+    struct FallbackReading: Sendable, CustomStringConvertible {
+        let label: String
+        let code: String
+        let modelSupports: Bool
+        let expectedLanguage: String
+        let expectedSpeaksAnother: Bool
+
+        var description: String { label }
+    }
+
+    private static let fallbacks = [
+        FallbackReading(
+            label: "Italian screen, model without Italian",
+            code: "it",
+            modelSupports: false,
+            expectedLanguage: LanguageResolution.fallback,
+            expectedSpeaksAnother: true
+        ),
+        FallbackReading(
+            label: "Italian screen, model with Italian",
+            code: "it",
+            modelSupports: true,
+            expectedLanguage: "it",
+            expectedSpeaksAnother: false
+        ),
+        FallbackReading(
+            label: "English screen, model with English",
+            code: "en",
+            modelSupports: true,
+            expectedLanguage: "en",
+            expectedSpeaksAnother: false
+        ),
+    ]
+
+    @Test(
+        "A language the model cannot speak falls back to English and the screen is told",
+        arguments: Self.fallbacks
+    )
+    func unsupportedModelLanguageFallsBackHonestly(reading: FallbackReading) {
+        var asked: [String] = []
+
+        let testSubject = Localization(code: reading.code) { language in
+            asked.append(language)
+            return reading.modelSupports
+        }
+
+        // The interface keeps the language the wearer picked, whatever the
+        // model can answer in: English on screen would be the bug.
+        #expect(testSubject.code == reading.code, "\(reading.label): the interface language moved")
+        #expect(
+            testSubject.modelLanguage == reading.expectedLanguage,
+            "\(reading.label): the answer was asked in \(testSubject.modelLanguage)"
+        )
+        #expect(
+            testSubject.modelSpeaksAnotherLanguage == reading.expectedSpeaksAnother,
+            "\(reading.label): the screen is not told the answer is in another language"
+        )
+        #expect(asked == [reading.code], "\(reading.label): the model was asked about \(asked) instead")
+    }
+}
+
+// MARK: - The garment classifier's prompts
+
+/// What the classifier tells the model: the language a garment comes back in,
+/// and the evidence it judges the garment from.
+///
+/// Both builders are pure and internal precisely so this file can check them.
+/// Behind `classify` they would need a photograph and a device carrying the
+/// model, and neither CI nor the Simulator has one — so the line that decides
+/// what language a garment is named in could never be verified. The sentence
+/// itself stays private and is read here through the instructions it writes.
+@Suite("Classifier prompt")
+struct ClassifierPromptTests {
+
+    /// One language, the name the sentence must use for it, and the one it must
+    /// not. Pinned because it is the sentence the model follows.
+    struct LanguageReading: Sendable, CustomStringConvertible {
+        let label: String
+        let code: String
+        let name: String
+        let otherName: String
+
+        var description: String { label }
+    }
+
+    private static let languages = [
+        LanguageReading(label: "Italian", code: "it", name: "Italian", otherName: "English"),
+        LanguageReading(label: "English", code: "en", name: "English", otherName: "Italian"),
+    ]
+
+    /// The opening of the sentence, written once so both languages are asked
+    /// the same question and neither restates it.
+    private static let languageSentence = "Write the name and the colour names in"
+
+    @Test("The classifier asks for the garment's name in the language on screen", arguments: Self.languages)
+    func instructionsNameTheGarmentLanguage(reading: LanguageReading) {
+        let testSubject = GarmentClassifier.self
+
+        let instructions = testSubject.instructions(language: reading.code)
+
+        #expect(
+            instructions.contains("\(Self.languageSentence) \(reading.name)"),
+            "\(reading.label): the garment's language is not named"
+        )
+        #expect(
+            !instructions.contains("\(Self.languageSentence) \(reading.otherName)"),
+            "\(reading.label): the classifier asks for the other language"
+        )
+    }
+
+    /// One prompt, two languages: only the sentence naming the answer's language
+    /// may move. The role and the rules stay English whichever language the
+    /// wearer reads, and an index-based diff is what shows that without keeping
+    /// a copy of the whole prompt in the test.
+    @Test("Between the two languages only the answer-language sentence moves")
+    func onlyTheLanguageSentenceDiffers() throws {
+        let testSubject = GarmentClassifier.self
+
+        let italian = testSubject.instructions(language: "it")
+        let english = testSubject.instructions(language: "en")
+
+        try #require(
+            Probe.lines(of: italian).count == Probe.lines(of: english).count,
+            "the two languages no longer write the same number of lines"
+        )
+
+        let differences = Probe.differingLines(of: italian, from: english)
+        #expect(
+            differences.count == 1,
+            "\(differences.count) lines differ between the languages, not just the one naming it"
+        )
+
+        let difference = try #require(differences.first, "the two languages produced identical instructions")
+        #expect(difference.first.contains("in Italian"), "the differing line does not name Italian")
+        #expect(difference.second.contains("in English"), "the differing line does not name English")
+    }
+
+    // MARK: The evidence
+
+    /// One capture's evidence: what Vision saw and what the segmenter sampled.
+    struct EvidenceReading: Sendable, CustomStringConvertible {
+        let label: String
+        let labels: [String]
+        let swatches: [String]
+
+        var description: String { label }
+    }
+
+    /// The four states a capture can be in. The two empty halves matter most: a
+    /// classifier that recognised nothing and a segmenter that sampled nothing
+    /// are the edges of this prompt.
+    private static let evidences = [
+        EvidenceReading(label: "nothing at all", labels: [], swatches: []),
+        EvidenceReading(label: "labels only", labels: ["cardigan", "knitwear"], swatches: []),
+        EvidenceReading(label: "swatches only", labels: [], swatches: ["#1B2A44", "#E8E2D6"]),
+        EvidenceReading(label: "labels and swatches", labels: ["trench coat"], swatches: ["#6B6B5A"]),
+    ]
+
+    /// The two lines the evidence block always writes, and what a missing
+    /// reading says in place of a dangling header.
+    private enum Evidence {
+        static let labelHeader = "Image classifier labels"
+        static let swatchHeader = "Dominant colours"
+        static let noLabels = "Image classifier labels: none — the classifier recognised nothing."
+        static let noSwatches = "Dominant colours: none could be sampled."
+        static let separator = ", "
+    }
+
+    @Test("The evidence block says what was found, and names what was not", arguments: Self.evidences)
+    func evidenceBlockNamesWhatIsMissing(reading: EvidenceReading) throws {
+        let testSubject = GarmentClassifier.self
+
+        let prompt = testSubject.prompt(labels: reading.labels, swatches: reading.swatches)
+        let lines = Probe.lines(of: prompt)
+
+        try #require(lines.count == 2, "the evidence block is no longer two lines: \(prompt)")
+        #expect(lines[0].hasPrefix(Evidence.labelHeader), "\(reading.label): the labels lost their header")
+        #expect(lines[1].hasPrefix(Evidence.swatchHeader), "\(reading.label): the colours lost their header")
+
+        if reading.labels.isEmpty {
+            #expect(
+                lines[0] == Evidence.noLabels,
+                "\(reading.label): a missing reading left a dangling header: \(lines[0])"
+            )
+        } else {
+            #expect(
+                lines[0].hasSuffix(reading.labels.joined(separator: Evidence.separator)),
+                "\(reading.label): the labels were not passed through: \(lines[0])"
+            )
+        }
+
+        if reading.swatches.isEmpty {
+            #expect(
+                lines[1] == Evidence.noSwatches,
+                "\(reading.label): a missing reading left a dangling header: \(lines[1])"
+            )
+        } else {
+            #expect(
+                lines[1].hasSuffix(reading.swatches.joined(separator: Evidence.separator)),
+                "\(reading.label): the colours were not passed through: \(lines[1])"
+            )
+        }
+    }
+}
+
+// MARK: - Where these suites stop
+
+// The classifier's answer reader — `candidate(from:cutout:original:)` — is not
+// reachable from here: it takes a `GarmentDescription` straight from the model
+// and the two images the capture produced, so it needs a live session on a
+// device carrying the model. Reading an answer is not prompt work either, and
+// it belongs to whichever shard owns that half of `GarmentClassifier`.
+//
+// Nothing in the prompting is left uncalled now: `instructions(language:)` and
+// `prompt(labels:swatches:)` are pure and internal, and the private
+// `answerLanguage(_:)` is read through the instructions the suite above
+// renders.

@@ -15,14 +15,17 @@ import Foundation
 enum StylistPrompt {
 
     /// The instructions for one request. The scope picks how much of a look
-    /// the wearer asked for; everything else is the same prompt either way.
-    static func instructions(for scope: UserSettings.LookScope) -> String {
+    /// the wearer asked for and the language picks the words the answer is
+    /// written in; everything else is the same prompt either way.
+    static func instructions(for scope: UserSettings.LookScope, language: String) -> String {
         """
         \(role)
 
         \(completeness(for: scope))
 
         \(answer)
+
+        \(answerLanguage(language))
         """
     }
 
@@ -86,10 +89,38 @@ enum StylistPrompt {
         properly for this moment. If the closet cannot manage that, choose the \
         best you can anyway and answer false.
         • title: a name for the look, two to four words.
-        • message: one calm sentence in British English, at most 25 words. If \
-        the look is complete, say why it suits the moment. If not, say what \
-        the closet is missing. No exclamation marks.
+        • message: one calm sentence, at most 25 words. If the look is \
+        complete, say why it suits the moment. If not, say what the closet is \
+        missing. No exclamation marks.
         """
+
+    /// The one sentence that decides the answer's language.
+    ///
+    /// The instructions themselves stay English: they are the prompt, and a
+    /// prompt translated per request would be a second thing to keep true.
+    /// Naming the language here is what makes an Italian request come back in
+    /// Italian, and an English one in English.
+    private static func answerLanguage(_ language: String) -> String {
+        """
+        ANSWER LANGUAGE
+        Write the title and the message in \(languageName(for: language)), \
+        whatever language the request is in.
+        """
+    }
+
+    /// The English name of a language code, for the sentence above.
+    ///
+    /// English because the instructions are English: an Italian name inside an
+    /// English prompt reads as text to copy instead of as a rule. One table, so
+    /// a third catalog language is one row here rather than a new arm in a
+    /// switch, and a code the table does not carry is asked of `Locale` instead
+    /// of being guessed.
+    static func languageName(for language: String) -> String {
+        if let known = englishNames[language] { return known }
+        return Locale(identifier: "en_GB").localizedString(forIdentifier: language) ?? language
+    }
+
+    private static let englishNames = ["en": "English", "it": "Italian"]
 
     /// The prompt for one request. Every line is a fact the app knows; none
     /// is a decision.
@@ -103,7 +134,7 @@ enum StylistPrompt {
             \(ask.isEmpty ? "Nothing specific. Dress them for the day." : ask)
 
             WHEN AND WHERE
-            \(request.now.formatted(moment)), \(weather.locationName.isEmpty ? "place unknown" : weather.locationName)
+            \(request.now.formatted(moment(in: request.language))), \(weather.locationName.isEmpty ? "place unknown" : weather.locationName)
 
             WEATHER
             \(weather.isPlaceholder ? "Unknown: no forecast is available. Do not mention a temperature." : describe(weather))
@@ -120,10 +151,13 @@ enum StylistPrompt {
             """
     }
 
-    /// "Wednesday, 14 October 2026 at 8:12" — fixed to one locale so the
-    /// model reads the same shape on every device.
-    private static let moment = Date.FormatStyle(date: .complete, time: .shortened)
-        .locale(Locale(identifier: "en_GB"))
+    /// "Wednesday, 14 October 2026 at 8:12" — the moment written the way the
+    /// language of the request writes it, so an Italian prompt carries an
+    /// Italian date instead of an English one.
+    private static func moment(in language: String) -> Date.FormatStyle {
+        Date.FormatStyle(date: .complete, time: .shortened)
+            .locale(Locale(identifier: language))
+    }
 
     private static func describe(_ weather: WeatherSnapshot) -> String {
         "\(weather.condition), \(degrees(weather.temperature)) (feels like \(degrees(weather.feelsLike))), "

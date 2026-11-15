@@ -44,6 +44,13 @@ struct ClothingItemTests {
         return ModelContext(container)
     }
 
+    /// The language the captions below are asserted in.
+    ///
+    /// Pinned rather than inherited: a label follows the interface language,
+    /// so an assertion that reads the machine's own would pass in London and
+    /// fail in Milan while the product was right in both.
+    private static let english = Localization.english
+
     @Test("Category and warmth round-trip through their raw storage")
     func rawStorageRoundTrip() throws {
         let item = ClothingItem(name: "Wool Coat", category: .outerwear, warmth: .heavy)
@@ -72,19 +79,19 @@ struct ClothingItemTests {
     @Test("Last-worn label reads Never, Today, or a date")
     func lastWornLabel() {
         let never = ClothingItem(name: "New Tee", category: .tops, warmth: .light)
-        #expect(never.lastWornLabel == "Never")
+        #expect(never.lastWornLabel(Self.english) == "Never")
 
         let today = ClothingItem(
             name: "Jeans", category: .bottoms, warmth: .allSeason, lastWornDate: .now
         )
-        #expect(today.lastWornLabel == "Today")
+        #expect(today.lastWornLabel(Self.english) == "Today")
 
         let past = ClothingItem(
             name: "Boots", category: .shoes, warmth: .warm,
             lastWornDate: Date(timeIntervalSinceNow: -60 * 60 * 24 * 10)
         )
-        #expect(past.lastWornLabel != "Today")
-        #expect(past.lastWornLabel != "Never")
+        #expect(past.lastWornLabel(Self.english) != "Today")
+        #expect(past.lastWornLabel(Self.english) != "Never")
     }
 
     /// After a failed segmentation the user can keep the untouched capture.
@@ -441,6 +448,10 @@ struct StylistPromptTests {
         )
     }
 
+    /// The language the answer is asked in: British English, so the date
+    /// assertions below read the shape they always read.
+    private static let language = "en_GB"
+
     /// 8:12 on Wednesday 14 October 2026, in the device's own time zone.
     private var morning: Date {
         Calendar.current.date(from: DateComponents(year: 2026, month: 10, day: 14, hour: 8, minute: 12))!
@@ -460,6 +471,7 @@ struct StylistPromptTests {
             coldSensitivity: 20,
             preferredStyle: "Smart Casual",
             lookScope: .simple,
+            language: Self.language,
             excluding: [tee.id],
             now: morning
         )
@@ -492,6 +504,7 @@ struct StylistPromptTests {
             coldSensitivity: 50,
             preferredStyle: "Casual",
             lookScope: .simple,
+            language: Self.language,
             now: morning
         )
         let prompt = StylistPrompt.render(request, catalogue: .init(closet, limit: 60))
@@ -544,6 +557,10 @@ struct ModelUnavailabilityTests {
 @Suite("Generation guards")
 struct GenerationGuardTests {
 
+    /// The language the answer would be asked in. The guard runs before any
+    /// prompt is written, so only the value has to be present.
+    private static let language = "en_GB"
+
     /// There is no catalogue to send, so this must not cost a model request.
     @Test("An empty closet is an incomplete look without asking the model")
     func emptyClosetShortCircuits() async {
@@ -554,7 +571,8 @@ struct GenerationGuardTests {
                 occasion: nil,
                 coldSensitivity: 50,
                 preferredStyle: "Smart Casual",
-                lookScope: .simple
+                lookScope: .simple,
+                language: Self.language
             )
         )
 

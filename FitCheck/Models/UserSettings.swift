@@ -33,16 +33,33 @@ final class UserSettings {
 
     /// How much look to ask the stylist for.
     ///
-    /// Two products rather than two effort levels: "Semplice" dresses the
-    /// essentials and stops, "Completo" fills the look body area by body area.
-    /// The raw values are the words on screen, and the cap each one allows is
-    /// read from here by both the instructions and the schema, so the sentence
-    /// the model reads and the answer it is allowed to emit can never disagree.
+    /// Two products rather than two effort levels: the simple scope dresses the
+    /// essentials and stops, the complete one fills the look body area by body
+    /// area. The Italian names are the raw values — the stored preference and
+    /// the words the stylist prompt quotes — while the interface labels them
+    /// from the catalog in the language on screen, and the cap each one allows
+    /// is read from here by both the instructions and the schema, so the
+    /// sentence the model reads and the answer it is allowed to emit can never
+    /// disagree.
     enum LookScope: String, CaseIterable, Identifiable, Sendable {
         case simple = "Semplice"
         case complete = "Completo"
 
         var id: String { rawValue }
+
+        /// The scope's words on screen.
+        ///
+        /// The raw value is the stored preference and the word the stylist
+        /// prompt quotes, so it stays the product's own name and is never
+        /// translated. Both screens read the label from here rather than each
+        /// mapping the cases itself, so the two words on the chips and in
+        /// Settings can never drift apart.
+        func label(_ l: Localization) -> String {
+            switch self {
+            case .simple: l("Semplice", table: "Common")
+            case .complete: l("Completo", table: "Common")
+            }
+        }
 
         /// The most garments a look may contain, enforced by the schema.
         var maximumElements: Int {
@@ -87,6 +104,11 @@ final class UserSettings {
     var lookScope: LookScope {
         didSet { store(lookScope.rawValue, for: .lookScope) }
     }
+    /// The interface language. `.system` follows the device, which is also how
+    /// the system's per-app language setting reaches the app.
+    var language: AppLanguage {
+        didSet { store(language.rawValue, for: .language) }
+    }
     /// 0 = runs cold, 100 = runs hot.
     var coldSensitivity: Int {
         didSet { store(coldSensitivity, for: .sensitivity) }
@@ -123,6 +145,9 @@ final class UserSettings {
     }
 
     /// "Runs cold" / "Normal" / "Runs hot" — the label beside the slider.
+    ///
+    /// English, for the tests and for anything that stores it; the screen asks
+    /// `sensitivityLabel(_:)` so the word follows the chosen language.
     var sensitivityLabel: String {
         switch coldSensitivity {
         case ..<34: "Runs cold"
@@ -131,6 +156,18 @@ final class UserSettings {
         }
     }
 
+    /// The slider's label in the wearer's language, from the `Settings` catalog.
+    func sensitivityLabel(_ l: Localization) -> String {
+        switch coldSensitivity {
+        case ..<34: l("Runs cold", table: Self.table)
+        case 67...: l("Runs hot", table: Self.table)
+        default: l("Normal", table: Self.table)
+        }
+    }
+
+    /// The catalog these preferences live in.
+    private static let table = "Settings"
+
     // MARK: Persistence
 
     private enum Key: String {
@@ -138,6 +175,7 @@ final class UserSettings {
         case style = "settings.style"
         case lookScope = "settings.lookScope"
         case sensitivity = "settings.coldSensitivity"
+        case language = "settings.language"
         case reminderEnabled = "settings.reminderEnabled"
         /// Deliberately *not* the old `settings.reminderTimeIndex`: that key
         /// held an index into a four-slot list, and reading a stored `2` as
@@ -162,6 +200,11 @@ final class UserSettings {
             rawValue: defaults.string(forKey: Key.lookScope.rawValue) ?? ""
         ) ?? .simple
         coldSensitivity = defaults.object(forKey: Key.sensitivity.rawValue) as? Int ?? 50
+        // No migration: the key is new, and an absent one means the device
+        // decides, which is what a reader who never opened this row expects.
+        language = AppLanguage(
+            rawValue: defaults.string(forKey: Key.language.rawValue) ?? ""
+        ) ?? .system
         morningReminderEnabled = defaults.object(forKey: Key.reminderEnabled.rawValue) as? Bool ?? true
         // Default 07:30, matching the prototype's preselected slot.
         reminderMinutes = defaults.object(forKey: Key.reminderTime.rawValue) as? Int ?? (7 * 60 + 30)

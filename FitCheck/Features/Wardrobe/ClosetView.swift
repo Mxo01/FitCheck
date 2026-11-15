@@ -6,6 +6,7 @@ import SwiftData
 struct ClosetView: View {
     @Environment(AppState.self) private var app
     @Environment(\.theme) private var theme
+    @Environment(\.localization) private var l
 
     @Query(sort: \ClothingItem.createdAt, order: .reverse)
     private var items: [ClothingItem]
@@ -60,7 +61,7 @@ struct ClosetView: View {
                         .shadow(color: .black.opacity(0.28), radius: 13, y: 10)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Add garment")
+                .accessibilityLabel(l("Add garment", table: "Wardrobe"))
                 .padding(.trailing, 22)
                 .padding(.bottom, 16)
             }
@@ -129,10 +130,11 @@ struct ClosetView: View {
     /// Doubles as the selection read-out, which the page title used to carry.
     private var countLabel: String {
         guard app.isSelecting else {
-            return "\(visibleItems.count) item\(visibleItems.count == 1 ? "" : "s") · background removed on device"
+            return l("\(visibleItems.count) items · background removed on device", table: "Wardrobe")
         }
         let count = app.selectedIDs.count
-        return count == 0 ? "Tap garments to select them" : "\(count) selected"
+        guard count > 0 else { return l("Tap garments to select them", table: "Wardrobe") }
+        return l("\(count) selected", table: "Wardrobe")
     }
 
     /// A glass chip's specular edge and shadow render outside its own frame,
@@ -145,12 +147,12 @@ struct ClosetView: View {
     private var filterChips: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
-                FilterChip(label: "All", isSelected: app.filter == nil) {
+                FilterChip(label: l("All", table: "Wardrobe"), isSelected: app.filter == nil) {
                     app.filter = nil
                 }
                 ForEach(ClothingCategory.allCases) { category in
                     FilterChip(
-                        label: category.label,
+                        label: category.localizedLabel(l),
                         isSelected: app.filter == category
                     ) {
                         app.filter = category
@@ -172,10 +174,10 @@ struct ClosetView: View {
     private var layoutToggle: some View {
         @Bindable var app = app
 
-        return Picker("Layout", selection: $app.layout) {
-            layoutSymbol("square.grid.3x3", label: "Grid layout", layout: .grid)
+        return Picker(l("Layout", table: "Wardrobe"), selection: $app.layout) {
+            layoutSymbol("square.grid.3x3", label: l("Grid layout", table: "Wardrobe"), layout: .grid)
                 .tag(AppState.Layout.grid)
-            layoutSymbol("rectangle.grid.1x2", label: "List layout", layout: .list)
+            layoutSymbol("rectangle.grid.1x2", label: l("List layout", table: "Wardrobe"), layout: .list)
                 .tag(AppState.Layout.list)
         }
         .pickerStyle(.segmented)
@@ -217,10 +219,10 @@ struct ClosetView: View {
     private var emptyCloset: some View {
         VStack(spacing: 10) {
             HangerIcon(size: 90)
-            Text("Your closet is empty")
+            Text(l("Your closet is empty", table: "Wardrobe"))
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(theme.foreground)
-            Text("Tap the + button to add your first garment.")
+            Text(l("Tap the + button to add your first garment.", table: "Wardrobe"))
                 .font(.system(size: 14))
                 .multilineTextAlignment(.center)
                 .foregroundStyle(theme.foregroundSecondary)
@@ -237,16 +239,16 @@ struct ClosetView: View {
         VStack(spacing: 10) {
             CategoryGlyph(category: category, size: 54)
                 .frame(height: 72)
-            Text("No \(category.label.lowercased()) yet")
+            Text(l("No \(category.localizedLabel(l).lowercased(with: l.locale)) yet", table: "Wardrobe"))
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(theme.foreground)
-            Text("You have \(items.count) garment\(items.count == 1 ? "" : "s") in other categories.")
+            Text(l("You have \(items.count) garments in other categories.", table: "Wardrobe"))
                 .font(.system(size: 14))
                 .multilineTextAlignment(.center)
                 .foregroundStyle(theme.foregroundSecondary)
                 .frame(maxWidth: 240)
 
-            Button("Show all garments") {
+            Button(l("Show all garments", table: "Wardrobe")) {
                 withAnimation(.snappy) { app.filter = nil }
             }
             .font(.system(size: 15, weight: .semibold))

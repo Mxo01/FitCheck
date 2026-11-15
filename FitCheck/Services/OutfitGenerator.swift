@@ -92,6 +92,41 @@ enum ModelUnavailability: Sendable, Equatable {
         }
     }
 
+    /// The one catalog these sentences live in.
+    private static let table = "Services"
+
+    /// The title as the screen writes it.
+    ///
+    /// The English `title` above stays for the stored cases the suite compares;
+    /// what a person reads is resolved here, in the language on screen.
+    func title(_ l: Localization) -> String {
+        switch self {
+        case .deviceNotEligible: l("Apple Intelligence isn't available", table: Self.table)
+        case .notEnabled: l("Apple Intelligence is switched off", table: Self.table)
+        case .modelNotReady: l("Apple Intelligence is still preparing", table: Self.table)
+        case .failed: l("Couldn't style a look", table: Self.table)
+        }
+    }
+
+    /// The sentence under the title, in the wearer's language.
+    ///
+    /// `.failed` deliberately drops its payload here. That string is the
+    /// framework's own English and it is data — the `message` property still
+    /// carries it for logs and tests — while the screen gets one calm sentence
+    /// of its own rather than a technical reason it cannot act on.
+    func message(_ l: Localization) -> String {
+        switch self {
+        case .deviceNotEligible:
+            l("Fit Check builds every outfit on this iPhone's own model, and this device doesn't support it.", table: Self.table)
+        case .notEnabled:
+            l("Turn it on in Settings › Apple Intelligence & Siri, then come back and try again.", table: Self.table)
+        case .modelNotReady:
+            l("The model is still downloading in the background. This usually takes a few minutes.", table: Self.table)
+        case .failed:
+            l("Apple Intelligence couldn't finish this. Try again.", table: Self.table)
+        }
+    }
+
     /// Whether offering "Try again" makes sense: an ineligible device will
     /// never succeed, the other three might.
     var isRetryable: Bool { self != .deviceNotEligible }
@@ -192,11 +227,24 @@ struct OutfitGenerator {
         /// How much of a look the wearer asked for. The instructions read it,
         /// and so does the schema's element cap: one value, three effects.
         var lookScope: UserSettings.LookScope
+        /// The language the title and the message must be written in, as the
+        /// catalog code the interface resolved to (`Localization.modelLanguage`,
+        /// which is English when the model cannot speak the one on screen).
+        ///
+        /// Required, and deliberately without a default: a caller that forgot it
+        /// would get an English answer on an Italian screen and no compiler
+        /// complaint to say so.
+        var language: String
         /// Garments to pass over — the look currently on screen.
         var excluding: Set<PersistentIdentifier> = []
         /// The moment being dressed for. The model reads the season, the
         /// daylight and the kind of day off this and the place.
         var now: Date = .now
+        /// The language the *interface* is speaking, so the guard's own copy —
+        /// the empty-closet sentence — is written in it. `language` above is
+        /// the model's; the two differ when the model cannot answer in the
+        /// one on screen, and the closet notice follows the screen.
+        var localization: Localization = .english
     }
 
     /// Upper bound on how many garments are described to the model.
@@ -204,6 +252,14 @@ struct OutfitGenerator {
     /// A context-window limit, not a styling decision: the prompt has to fit.
     /// Beyond it the most recently added garments are described.
     static let catalogueLimit = 60
+
+    /// The sentence the home tab shows when the closet holds nothing.
+    ///
+    /// A function rather than a literal because it is the wearer's copy, and
+    /// the generator's own English is only the source language of the key.
+    static func emptyClosetMessage(_ l: Localization) -> String {
+        l("Your closet is empty, so there is nothing to build a look from yet.", table: "Services")
+    }
 
     static func generate(_ request: Request) async -> GenerationOutcome {
         // Nothing to describe: there is literally no catalogue to send, and a
@@ -213,7 +269,7 @@ struct OutfitGenerator {
                 ids: [],
                 isComplete: false,
                 title: "",
-                message: "Your closet is empty, so there is nothing to build a look from yet."
+                message: emptyClosetMessage(request.localization)
             ))
         }
 
@@ -225,7 +281,10 @@ struct OutfitGenerator {
 
         do {
             let session = LanguageModelSession(
-                instructions: StylistPrompt.instructions(for: request.lookScope)
+                instructions: StylistPrompt.instructions(
+                    for: request.lookScope,
+                    language: request.language
+                )
             )
             let response = try await session.respond(
                 to: StylistPrompt.render(request, catalogue: catalogue),
