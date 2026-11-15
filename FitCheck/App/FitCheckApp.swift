@@ -1,5 +1,6 @@
-import SwiftUI
+import Foundation
 import SwiftData
+import SwiftUI
 
 @main
 struct FitCheckApp: App {
@@ -7,7 +8,7 @@ struct FitCheckApp: App {
     /// UI tests pass `-uiTesting` so the app starts from a clean, in-memory
     /// closet. Without it the suite asserts against whatever the device
     /// happens to hold, and a garment added by hand breaks unrelated tests.
-    static var isUITesting: Bool {
+    nonisolated static var isUITesting: Bool {
         ProcessInfo.processInfo.arguments.contains("-uiTesting")
     }
 
@@ -30,33 +31,56 @@ struct FitCheckApp: App {
     /// Seeds a small closet and one saved look, so UI tests can exercise the
     /// grid, the detail sheet and both deletion paths — none of which an empty
     /// store can reach.
-    static var shouldSeedCloset: Bool {
+    nonisolated static var shouldSeedCloset: Bool {
         ProcessInfo.processInfo.arguments.contains("-seedCloset")
     }
 
     /// Fills the closet with `DemoCloset` for screenshots. Kept apart from
     /// `-seedCloset`, which the UI tests count garments in.
-    static var shouldSeedDemo: Bool {
+    nonisolated static var shouldSeedDemo: Bool {
         ProcessInfo.processInfo.arguments.contains("-seedDemo")
     }
 
     /// Built once. As a computed property it was a new container — and a
     /// fresh open of the store, plus a seeding pass — every time SwiftUI
     /// re-evaluated `body`.
-    private let container = Self.makeContainer()
+    ///
+    /// Opening goes through `StoreOpener` rather than `try!`: a store from
+    /// another schema used to abort the launch inside `addPersistentStore`,
+    /// before the app could say anything.
+    private let opener = StoreOpener(open: Self.makeContainer, delete: Self.deleteStore)
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            StoreGate(opener: opener)
         }
-        .modelContainer(container)
     }
 
-    private static func makeContainer() -> ModelContainer {
+    /// The one fork at launch: the app exists only once its store does.
+    ///
+    /// The other side is not an empty closet. An in-memory fallback would look
+    /// like every garment had been deleted, which is a worse lie than the
+    /// recovery screen.
+    private struct StoreGate: View {
+        let opener: StoreOpener
+
+        var body: some View {
+            switch opener.state {
+            case .ready(let container):
+                RootView()
+                    .modelContainer(container)
+            case .needsRecovery:
+                StoreRecoveryView(opener: opener)
+            }
+        }
+    }
+
+    private nonisolated static func makeContainer() throws -> ModelContainer {
         let configuration = ModelConfiguration(isStoredInMemoryOnly: Self.isUITesting)
-        // A failure here means the schema and the store disagree; there is no
-        // sensible partial mode to fall back to.
-        let container = try! ModelContainer(
+        // Thrown, not trapped: `StoreOpener` turns this into the recovery
+        // screen. Forced here it aborted the launch before the app could say
+        // anything at all.
+        let container = try ModelContainer(
             for: ClothingItem.self, Outfit.self,
             configurations: configuration
         )
@@ -88,13 +112,50 @@ struct FitCheckApp: App {
         return container
     }
 
-    private static func isEmpty(_ container: ModelContainer) -> Bool {
+    private nonisolated static func isEmpty(_ container: ModelContainer) -> Bool {
         let context = ModelContext(container)
         let count = try? context.fetchCount(FetchDescriptor<ClothingItem>())
         return (count ?? 0) == 0
     }
 
-    private static let seedGarments: [(String, ClothingCategory, Warmth, String)] = [
+    /// Removes the store SwiftData opens by default, so the next attempt starts
+    /// from a new one.
+    ///
+    /// The store is `default.store` in Application Support, and SwiftData writes
+    /// a write-ahead log, a shared-memory companion and a support directory for
+    /// externally stored values beside it. All four have to go: the log and the
+    /// support directory are read back on open, so leaving them behind would
+    /// reproduce the failure the reset exists to clear.
+    private nonisolated static func deleteStore() throws {
+        let support = try FileManager.default.url(
+            for: .applicationSupportDirectory,
+            in: .userDomainMask,
+            appropriateFor: nil,
+            create: false
+        )
+
+        for name in StoreFiles.deletedOnStartOver {
+            let url = support.appending(path: name)
+            // A store that never got as far as writing its log has no log to
+            // delete; only files that are present are removed.
+            if FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) {
+                try FileManager.default.removeItem(at: url)
+            }
+        }
+    }
+
+    /// The names the default `ModelConfiguration` writes. Kept together so a
+    /// changed store layout is one edit rather than a hunt through the deleter.
+    private enum StoreFiles {
+        static let deletedOnStartOver = [
+            "default.store",
+            "default.store-wal",
+            "default.store-shm",
+            ".default_SUPPORT",
+        ]
+    }
+
+    private nonisolated static let seedGarments: [(String, ClothingCategory, Warmth, String)] = [
         ("Denim Jacket", .outerwear, .midLayer, "Indigo, Stone"),
         ("Beige Sweater", .tops, .warm, "Sand"),
         ("White Tee", .tops, .light, "White"),

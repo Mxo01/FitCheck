@@ -210,6 +210,7 @@ A free Apple ID installs Fit Check on your own iPhone: no paid Apple Developer P
    * *"Untrusted Developer"* — step 3.
    * *The app stops opening after about a week, or iOS says it is no longer available* — the profile expired; install from Xcode again (step 7).
    * *Xcode says the app identifier cannot be registered* — the bundle identifier is still `com.mxo01.FitCheck`; change it and regenerate (step 2).
+   * *Fit Check says it can't open the closet* — the closet file on the phone was written by a different version of the app, so its garments and outfits cannot be read. **Start over** replaces that local file, and the closet and the saved outfits in it are gone; nothing is sent anywhere, and the app does not retry on its own.
    * **No WeatherKit, on purpose.** A free profile cannot carry the WeatherKit entitlement, so this build reads Open-Meteo. The entitlement and the one-value switch are described in the forecast paragraph above.
 
 ---
