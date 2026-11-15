@@ -135,7 +135,7 @@ Demo content in [`Mocks/`](Mocks/README.md) stays English: it is data, not copy.
 * **Data Storage:** SwiftData (Local)
 * **Weather Data:** [`WeatherProvider`](FitCheck/Services/WeatherProvider.swift) — Open-Meteo today (rounded coordinates, no account), WeatherKit as the release path
 
-The forecast is the only thing that leaves the device, and it has two phases. Today's build sends Open-Meteo a coordinate rounded to two decimals — a little over a kilometre — and nothing else: no key, no account, nothing cached off-device. The release build switches to WeatherKit, where the coordinate stays inside Apple's stack; that provider is compiled but not wired, because WeatherKit needs the paid Apple Developer Program and a free profile cannot carry its entitlement. The switch is one value in `WeatherProviderKind` plus that entitlement, and it is mandatory before release: Open-Meteo's free tier is non-commercial only.
+The forecast is the only thing that leaves the device, and it has two phases. Today's build sends Open-Meteo a coordinate rounded to two decimals — a little over a kilometre — and nothing else: no key, no account, nothing cached off-device. The release build switches to WeatherKit, where the coordinate stays inside Apple's stack; that provider is compiled but not wired, because WeatherKit needs the paid Apple Developer Program and a free profile cannot carry its entitlement. The switch is three things — WeatherKit enabled on the App ID, the entitlement block in `project.yml`, and one value in `WeatherProviderKind` — and it is mandatory before release: Open-Meteo's free tier is non-commercial only. The ordered cutover — App ID capability, entitlement, the value, the rebuild, and what to re-verify on the phone — is [`docs/weatherkit-cutover.md`](docs/weatherkit-cutover.md).
 
 ---
 
@@ -221,7 +221,7 @@ A free Apple ID installs Fit Check on your own iPhone: no paid Apple Developer P
    * *The app stops opening after about a week, or iOS says it is no longer available* — the profile expired; install from Xcode again (step 7).
    * *Xcode says the app identifier cannot be registered* — the bundle identifier is still `com.mxo01.FitCheck`; change it and regenerate (step 2).
    * *Fit Check says it can't open the closet* — the closet file on the phone was written by a different version of the app, so its garments and outfits cannot be read. **Start over** replaces that local file, and the closet and the saved outfits in it are gone; nothing is sent anywhere, and the app does not retry on its own.
-   * **No WeatherKit, on purpose.** A free profile cannot carry the WeatherKit entitlement, so this build reads Open-Meteo. The entitlement and the one-value switch are described in the forecast paragraph above.
+   * **No WeatherKit, on purpose.** A free profile cannot carry the WeatherKit entitlement, so this build reads Open-Meteo. The switch is three things — WeatherKit enabled on the App ID, the entitlement block in `project.yml`, and one value in `WeatherProviderKind` — all described in the forecast paragraph above. The ordered procedure for that switch is [`docs/weatherkit-cutover.md`](docs/weatherkit-cutover.md).
 
 ---
 
