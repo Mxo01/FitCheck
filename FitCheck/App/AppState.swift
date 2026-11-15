@@ -135,6 +135,7 @@ final class AppState {
             occasion: occasion?.isEmpty == false ? occasion : nil,
             coldSensitivity: settings.coldSensitivity,
             preferredStyle: settings.preferredStyle.rawValue,
+            lookScope: settings.lookScope,
             excluding: exclusionSet
         )
         let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.persistentModelID, $0) })

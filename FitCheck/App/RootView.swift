@@ -25,11 +25,19 @@ struct RootView: View {
             .environment(settings)
             .environment(weather)
             .preferredColorScheme(settings.appearance.colorScheme)
-            .task { await weather.refresh() }
+            // The launch refresh. Skipped in the unit-test host, which is this
+            // same app: the suite would otherwise ask for a location and call
+            // Open-Meteo on every run.
+            .task {
+                guard !FitCheckApp.isUnitTestHost else { return }
+                await weather.refresh()
+            }
             // Back from Settings with location just allowed, or after a few
             // hours away: the reading from launch is missing or stale, and
             // nothing else would ever fetch it again.
             .onChange(of: scenePhase) { _, phase in
+                // Fires inactive → active on cold launch, so it is the second and last path to `weather.refresh()`.
+                guard !FitCheckApp.isUnitTestHost else { return }
                 guard phase == .active else { return }
                 if weather.snapshot == nil || weather.snapshot?.isStale == true {
                     Task { await weather.refresh() }

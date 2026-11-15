@@ -19,6 +19,10 @@ struct WeatherSheet: View {
     /// nothing.
     private static let staleTick: TimeInterval = 60
 
+    /// Whether the place search is up. It rides above this sheet rather than
+    /// replacing it, so the reading stays visible behind the picker.
+    @State private var isNamingPlace = false
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let snapshot {
@@ -40,6 +44,14 @@ struct WeatherSheet: View {
         .reportingHeight(to: $measuredHeight)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(theme.cardSecondary)
+        .sheet(isPresented: $isNamingPlace) {
+            PlaceSearchSheet()
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+                .presentationBackground(theme.cardSecondary)
+                .environment(weather)
+                .environment(\.theme, theme)
+        }
     }
 
     @ViewBuilder
@@ -190,9 +202,22 @@ struct WeatherSheet: View {
 
             retry
                 .padding(.top, 6)
+
+            setPlace
+                .padding(.top, 10)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 12)
+    }
+
+    /// The fallback for a device that will not say where it is: one control, one
+    /// place to name. Not a search product — there is no history and nothing is
+    /// saved, so it stays a single row.
+    private var setPlace: some View {
+        GlassButton(title: "Set a place", systemImage: "mappin.and.ellipse", height: 44) {
+            isNamingPlace = true
+        }
+        .accessibilityIdentifier("weatherSetPlace")
     }
 
     private func metric(_ label: String, _ value: String) -> some View {
@@ -206,5 +231,182 @@ struct WeatherSheet: View {
                 .foregroundStyle(theme.foreground)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: - Naming a place
+
+/// The one thing behind "Set a place": a field, the places MapKit answers with,
+/// and nothing else. Picking one hands the coordinate to the service and closes
+/// — no history, no favourites, no second screen.
+private struct PlaceSearchSheet: View {
+    /// Every keystroke would otherwise be its own search, and a half-typed town
+    /// matches nothing worth showing. Long enough to finish a word, short enough
+    /// not to read as stuck.
+    private static let debounce: Duration = .milliseconds(250)
+
+    @Environment(WeatherService.self) private var weather
+    @Environment(\.theme) private var theme
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var query = ""
+    @State private var suggestions: [PlaceSuggestion] = []
+    @State private var isSearching = false
+    /// Whether the text on screen has already been answered. What separates an
+    /// untouched field from a search that came back empty.
+    @State private var hasAnswer = false
+    @FocusState private var isFieldFocused: Bool
+
+    private let lookup = PlaceLookup()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Set a place")
+                .font(.system(size: 22, weight: .bold))
+                .foregroundStyle(theme.foreground)
+                .padding(.top, SheetMetrics.topPadding)
+
+            Text("Type a town and Fit Check reads the forecast for it instead of your location.")
+                .font(.system(size: 14))
+                .lineSpacing(2)
+                .foregroundStyle(theme.foregroundSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 6)
+
+            field
+                .padding(.top, 16)
+
+            results
+                .padding(.top, 8)
+        }
+        .padding(.horizontal, SheetMetrics.horizontalPadding)
+        .padding(.bottom, SheetMetrics.bottomPadding)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(theme.cardSecondary)
+        // One task per query: typing again cancels the search in flight, so a
+        // slow answer can never land under fresher text.
+        .task(id: query) { await answer(query) }
+        .onAppear { isFieldFocused = true }
+    }
+
+    private var field: some View {
+        HStack(spacing: 9) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(theme.foregroundSecondary)
+
+            TextField("Town or city", text: $query)
+                .font(.system(size: 16))
+                .foregroundStyle(theme.foreground)
+                .textInputAutocapitalization(.words)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+                .focused($isFieldFocused)
+                .accessibilityIdentifier("placeSearchField")
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 44)
+        .glassEffect(.regular, in: .capsule)
+    }
+
+    @ViewBuilder
+    private var results: some View {
+        if isSearching {
+            searching
+        } else if !suggestions.isEmpty {
+            list
+        } else if hasAnswer {
+            // The lookup reports a failure the same way it reports a miss, and
+            // both are answered honestly: nothing came back, so nothing is
+            // claimed.
+            Text("Nothing matched “\(query.trimmingCharacters(in: .whitespacesAndNewlines))”.")
+                .font(.system(size: 13))
+                .foregroundStyle(theme.foregroundTertiary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 6)
+        } else {
+            Text("Type at least two letters.")
+                .font(.system(size: 13))
+                .foregroundStyle(theme.foregroundTertiary)
+                .padding(.top, 6)
+        }
+    }
+
+    private var searching: some View {
+        HStack(spacing: 9) {
+            ProgressView()
+                .controlSize(.small)
+            Text("Looking for places…")
+                .font(.system(size: 13))
+                .foregroundStyle(theme.foregroundSecondary)
+        }
+        .padding(.top, 6)
+    }
+
+    private var list: some View {
+        ScrollView {
+            VStack(spacing: 0) {
+                ForEach(suggestions) { suggestion in
+                    Button {
+                        pick(suggestion)
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: "mappin")
+                                .font(.system(size: 13))
+                                .foregroundStyle(theme.foregroundTertiary)
+
+                            Text(suggestion.name)
+                                .font(.system(size: 15))
+                                .foregroundStyle(theme.foreground)
+                                .lineLimit(1)
+
+                            Spacer(minLength: 8)
+                        }
+                        .frame(height: 44)
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+
+                    if suggestion.id != suggestions.last?.id {
+                        Rectangle()
+                            .fill(theme.separator)
+                            .frame(height: 0.5)
+                    }
+                }
+            }
+        }
+    }
+
+    /// One answer per query, or nothing at all when the text is too short to
+    /// mean anything — the lookup applies the same rule, so a query it would
+    /// refuse is never dressed up as a search that found nothing.
+    private func answer(_ query: String) async {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count >= PlaceLookup.minimumQueryLength else {
+            suggestions = []
+            hasAnswer = false
+            isSearching = false
+            return
+        }
+
+        isSearching = true
+        // A cancelled sleep returns at once, which is what makes this a debounce
+        // rather than a delay.
+        try? await Task.sleep(for: Self.debounce)
+        guard !Task.isCancelled else { return }
+
+        let found = await lookup.search(trimmed)
+        guard !Task.isCancelled else { return }
+
+        suggestions = found
+        hasAnswer = true
+        isSearching = false
+    }
+
+    /// The place is stored by the service before its fetch starts, so the sheet
+    /// underneath is already reading again by the time this one is gone.
+    private func pick(_ suggestion: PlaceSuggestion) {
+        Task { await weather.readForecast(at: suggestion.coordinate, place: suggestion.name) }
+        dismiss()
     }
 }

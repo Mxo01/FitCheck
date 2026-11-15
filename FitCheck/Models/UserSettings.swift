@@ -31,11 +31,61 @@ final class UserSettings {
         var id: String { rawValue }
     }
 
+    /// How much look to ask the stylist for.
+    ///
+    /// Two products rather than two effort levels: "Semplice" dresses the
+    /// essentials and stops, "Completo" fills the look body area by body area.
+    /// The raw values are the words on screen, and the cap each one allows is
+    /// read from here by both the instructions and the schema, so the sentence
+    /// the model reads and the answer it is allowed to emit can never disagree.
+    enum LookScope: String, CaseIterable, Identifiable, Sendable {
+        case simple = "Semplice"
+        case complete = "Completo"
+
+        var id: String { rawValue }
+
+        /// The most garments a look may contain, enforced by the schema.
+        var maximumElements: Int {
+            switch self {
+            case .simple: Self.simpleMaximumElements
+            case .complete: Self.completeMaximumElements
+            }
+        }
+
+        /// Essentials plus, at most, one layer — and an accessory only when the
+        /// weather asks for one.
+        static let simpleMaximumElements = 5
+
+        /// Ten, because ten fits the context window with room to spare.
+        ///
+        /// Measured against a real 60-garment `OutfitGenerator.Catalogue` —
+        /// the app's own `catalogueLimit` — with `StylistPrompt` and
+        /// `Catalogue.schema` as they ship: the `.complete` instructions are
+        /// 1,956 characters and the rendered prompt 6,140 (5,789 of them the
+        /// closet listing), so 8,096 characters of text. The schema is 1,029
+        /// characters at a cap of 10 and 1,028 at 9: the cap is one digit, so
+        /// a lower one buys no room. Total 9,125 characters at 3.0 characters
+        /// per token — conservative on purpose, English tokenises nearer 4, so
+        /// it over-counts tokens and never under-counts the space used — is
+        /// 3,041.7, rounded up to 3,042 tokens against the model's 4,096-token
+        /// `contextSize`. That leaves 1,054 tokens, 25.7% of the window, above
+        /// the 20% floor this number is chosen against. A cap of 9 lands on
+        /// the same 3,042 after rounding.
+        ///
+        /// The character ratio is the method because `SystemLanguageModel
+        /// .default.tokenCount(for:)` needs the model assets installed and
+        /// throws without them.
+        static let completeMaximumElements = 10
+    }
+
     var appearance: Appearance {
         didSet { store(appearance.rawValue, for: .appearance) }
     }
     var preferredStyle: Style {
         didSet { store(preferredStyle.rawValue, for: .style) }
+    }
+    var lookScope: LookScope {
+        didSet { store(lookScope.rawValue, for: .lookScope) }
     }
     /// 0 = runs cold, 100 = runs hot.
     var coldSensitivity: Int {
@@ -86,6 +136,7 @@ final class UserSettings {
     private enum Key: String {
         case appearance = "settings.appearance"
         case style = "settings.style"
+        case lookScope = "settings.lookScope"
         case sensitivity = "settings.coldSensitivity"
         case reminderEnabled = "settings.reminderEnabled"
         /// Deliberately *not* the old `settings.reminderTimeIndex`: that key
@@ -104,6 +155,12 @@ final class UserSettings {
         preferredStyle = Style(
             rawValue: defaults.string(forKey: Key.style.rawValue) ?? ""
         ) ?? .smartCasual
+        // "Semplice" is the default: the shortest look that still dresses
+        // someone is the one that reads as a stylist rather than a wardrobe
+        // dump, and it is the cheaper answer to wait for.
+        lookScope = LookScope(
+            rawValue: defaults.string(forKey: Key.lookScope.rawValue) ?? ""
+        ) ?? .simple
         coldSensitivity = defaults.object(forKey: Key.sensitivity.rawValue) as? Int ?? 50
         morningReminderEnabled = defaults.object(forKey: Key.reminderEnabled.rawValue) as? Bool ?? true
         // Default 07:30, matching the prototype's preselected slot.
