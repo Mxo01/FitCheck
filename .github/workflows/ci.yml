@@ -12,12 +12,6 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  # A floor, not a goal: it exists so a change cannot quietly delete the
-  # covered logic. Most of what is uncovered is SwiftUI view bodies, which the
-  # unit target cannot reach — see the README.
-  MINIMUM_COVERAGE: 15
-
 jobs:
   tests:
     name: Unit Tests
@@ -27,7 +21,11 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 30
     steps:
+      # Full history and tags: the coverage gate diffs against the merge base,
+      # which a shallow clone does not carry.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Install XcodeGen
         run: brew install xcodegen
@@ -68,19 +66,16 @@ jobs:
         run: |
           xcrun xccov view --report TestResults.xcresult || true
 
-      - name: Enforce the coverage floor
-        if: success()
+      # 100% on every file the pull request touches, or a line in
+      # scripts/coverage-allowlist.txt saying why it cannot be reached. On a
+      # push to main there is no base branch to diff against, and the merge
+      # already ran the gate.
+      - name: Enforce coverage on touched files
+        if: success() && github.event_name == 'pull_request'
         run: |
-          xcrun xccov view --report --json TestResults.xcresult \
-            | /usr/bin/python3 -c '
-          import json, os, sys
-
-          minimum = float(os.environ["MINIMUM_COVERAGE"])
-          targets = {target["name"]: target["lineCoverage"] for target in json.load(sys.stdin)["targets"]}
-          coverage = targets["FitCheck.app"] * 100
-          print(f"FitCheck.app coverage: {coverage:.2f}% (floor {minimum:.0f}%)")
-          sys.exit(0 if coverage >= minimum else 1)
-          '
+          /usr/bin/python3 scripts/coverage_gate.py \
+            --base "origin/${{ github.base_ref }}" \
+            --result TestResults.xcresult
 
       - name: Upload the test results
         if: always()

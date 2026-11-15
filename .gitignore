@@ -25,3 +25,7 @@ Carthage/Build/
 
 # macOS
 .DS_Store
+
+# Python bytecode from the coverage gate scripts
+__pycache__/
+*.pyc
