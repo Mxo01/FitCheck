@@ -51,6 +51,11 @@ targets:
         NSCameraUsageDescription: "Fit Check uses the camera to take photos of your clothing items."
         NSPhotoLibraryUsageDescription: "Fit Check accesses your photo library to import pictures of your clothing items."
         NSLocationWhenInUseUsageDescription: "Fit Check uses your location to suggest outfits based on the local weather."
+        # Export compliance, declared once for every upload. The app adds no
+        # encryption of its own: HTTPS arrives through the system stack, which
+        # is the standard exempt case, so there is never a question to answer
+        # by hand in App Store Connect.
+        ITSAppUsesNonExemptEncryption: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.mxo01.FitCheck
