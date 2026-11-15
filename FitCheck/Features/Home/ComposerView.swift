@@ -7,6 +7,7 @@ struct ComposerView: View {
     let onGenerate: (String?) -> Void
 
     @Environment(AppState.self) private var app
+    @Environment(UserSettings.self) private var settings
     @Environment(WeatherService.self) private var weather
     @Environment(\.theme) private var theme
 
@@ -59,6 +60,29 @@ struct ComposerView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .glassEffect(.regular, in: .rect(cornerRadius: 22))
+
+                // How much look the ask is for. The same two words as the
+                // Settings row, writing the same stored preference, drawn with
+                // the chips the row underneath already uses: the choice shapes
+                // the request, so it belongs next to the field, not one screen
+                // away.
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("How much look")
+                        .textCase(.uppercase)
+                        .font(.system(size: 12))
+                        .foregroundStyle(theme.foregroundTertiary)
+
+                    HStack(spacing: 7) {
+                        ForEach(UserSettings.LookScope.allCases) { scope in
+                            FilterChip(
+                                label: scope.rawValue,
+                                isSelected: settings.lookScope == scope
+                            ) {
+                                settings.lookScope = scope
+                            }
+                        }
+                    }
+                }
 
                 // Shortcut chips
                 FlowLayout(spacing: 7) {

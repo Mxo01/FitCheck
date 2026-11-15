@@ -330,7 +330,7 @@
       "category": "Jewellery",
       "warmth": "Light",
       "season": "Summer",
-      "bodyArea": "Neck",
+      "bodyArea": "Head",
       "role": "Accessory",
       "colours": "Gold, Blue",
       "wornCount": 6,
@@ -342,7 +342,7 @@
       "category": "Jewellery",
       "warmth": "Light",
       "season": "Summer",
-      "bodyArea": "Neck",
+      "bodyArea": "Hands",
       "role": "Accessory",
       "colours": "Silver",
       "wornCount": 18,
@@ -490,6 +490,21 @@
         "Striped Wool Scarf"
       ],
       "weather": "8°C clear"
+    },
+    {
+      "name": "Full Kit",
+      "garments": [
+        "Crew Neck T-Shirt",
+        "Merino Crew Sweater",
+        "Cotton Field Jacket",
+        "Pleated Trousers",
+        "Court Sneakers",
+        "Cotton Cap",
+        "Wayfarer Sunglasses",
+        "Leather Belt",
+        "Pearl Necklace"
+      ],
+      "weather": "13°C clear"
     },
     {
       "name": "Saturday Errands",

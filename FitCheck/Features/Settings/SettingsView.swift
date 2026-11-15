@@ -115,6 +115,22 @@ struct SettingsView: View {
                         }
                         .padding(.horizontal, 16)
                         .padding(.vertical, 14)
+
+                        Rectangle()
+                            .fill(theme.separator)
+                            .frame(height: 0.5)
+
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("Look Scope")
+                                .font(.system(size: 17))
+                                .foregroundStyle(theme.foreground)
+                            SegmentedControl(
+                                options: UserSettings.LookScope.allCases.map { ($0, $0.rawValue) },
+                                selection: $settings.lookScope
+                            )
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 14)
                     }
                     .padding(.horizontal, 20)
                 }

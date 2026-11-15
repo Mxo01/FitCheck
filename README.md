@@ -74,7 +74,7 @@ flowchart TB
         Classifier["GarmentClassifier<br/>Vision + Apple Intelligence"]
         Generator["OutfitGenerator<br/>Apple Intelligence"]
         Prompt["StylistPrompt<br/>prompt template"]
-        WeatherService["WeatherService<br/>CoreLocation + Open-Meteo"]
+        WeatherService["WeatherService<br/>CoreLocation + WeatherProvider seam"]
         Exporter["ClosetExporter<br/>zip + index.json"]
         Reminders["ReminderScheduler<br/>local notifications"]
     end
@@ -96,7 +96,8 @@ flowchart TB
     Weather --> WeatherService
     Settings --> Exporter
     Settings --> Reminders
-    WeatherService -.->|"the only network call:<br/>coordinate rounded to 2 decimals"| OpenMeteo[("Open-Meteo")]
+    WeatherService -.->|"today: coordinate rounded to 2 decimals"| OpenMeteo[("Open-Meteo")]
+    WeatherService -.->|"at release: compiled, not wired"| WeatherKit[("WeatherKit")]
 ```
 
 Two rules keep the layers from bleeding into each other:
@@ -111,7 +112,7 @@ Where to change what:
 | Add or rename a garment attribute | [`ClothingItem`](FitCheck/Models/ClothingItem.swift), the schema in [`StylistPrompt`](FitCheck/Services/StylistPrompt.swift), and the index in [`ClosetExporter`](FitCheck/Services/ClosetExporter.swift) |
 | Change how a look is chosen | [`OutfitGenerator`](FitCheck/Services/OutfitGenerator.swift) and the prompt in [`StylistPrompt`](FitCheck/Services/StylistPrompt.swift) |
 | Change what the model is told about a garment | `GarmentSnapshot` in [`OutfitGenerator`](FitCheck/Services/OutfitGenerator.swift) |
-| Swap the weather provider | [`WeatherService`](FitCheck/Services/WeatherService.swift) — `WeatherSnapshot` is the seam the rest of the app reads |
+| Swap the weather provider | [`WeatherProviderKind`](FitCheck/Services/WeatherProvider.swift) — `.active` picks the implementation, `WeatherSnapshot` is the seam the rest of the app reads |
 | Change the export format | [`ClosetExporter`](FitCheck/Services/ClosetExporter.swift) — bump `Index.version` and update its suite |
 | Add a screen | A folder under `FitCheck/Features/`, then `xcodegen generate` |
 | Restyle the app | [`Theme`](FitCheck/DesignSystem/Theme.swift) and [`GlassComponents`](FitCheck/DesignSystem/GlassComponents.swift) |
@@ -124,9 +125,9 @@ Where to change what:
 * **Language & UI:** Swift 6 / SwiftUI
 * **AI & Machine Learning:** Apple Intelligence via the Foundation Models framework (required) / Vision
 * **Data Storage:** SwiftData (Local)
-* **Weather Data:** Open-Meteo (rounded coordinates, no account)
+* **Weather Data:** [`WeatherProvider`](FitCheck/Services/WeatherProvider.swift) — Open-Meteo today (rounded coordinates, no account), WeatherKit as the release path
 
-The forecast is the only thing that leaves the device. Fit Check sends a coordinate rounded to two decimals — a little over a kilometre — and nothing else. No key, no account, nothing cached off-device.
+The forecast is the only thing that leaves the device, and it has two phases. Today's build sends Open-Meteo a coordinate rounded to two decimals — a little over a kilometre — and nothing else: no key, no account, nothing cached off-device. The release build switches to WeatherKit, where the coordinate stays inside Apple's stack; that provider is compiled but not wired, because WeatherKit needs the paid Apple Developer Program and a free profile cannot carry its entitlement. The switch is one value in `WeatherProviderKind` plus that entitlement, and it is mandatory before release: Open-Meteo's free tier is non-commercial only.
 
 ---
 
@@ -167,6 +168,52 @@ Fills the closet from [`Mocks/`](Mocks/README.md) — 39 garments across every c
 
 ---
 
+### 📲 Install on your iPhone (free Apple ID)
+
+A free Apple ID installs Fit Check on your own iPhone: no paid Apple Developer Program. The signature lasts seven days and is renewed by installing from Xcode again (step 7).
+
+1. **What you need.** A Mac with Xcode 26 or later, an iPhone on iOS 26 or later, that Apple ID added under **Xcode › Settings › Accounts**, and the phone paired with the Mac — a cable for the first run.
+
+2. **Generate, then sign.** `FitCheck.xcodeproj` is generated and gitignored:
+
+   ```bash
+   xcodegen generate
+   open FitCheck.xcodeproj
+   ```
+
+   Select the `FitCheck` target › **Signing & Capabilities** › tick **Automatically manage signing** › set **Team** to your personal team. Xcode will refuse `com.mxo01.FitCheck`, because that identifier belongs to the repository owner, so change it in [`project.yml`](project.yml) under the `FitCheck` target's `settings`:
+
+   ```yaml
+   PRODUCT_BUNDLE_IDENTIFIER: com.yourname.FitCheck
+   ```
+
+   The team ID is read from the environment when the project is generated, never from a tracked file. Export it and regenerate in the same shell:
+
+   ```bash
+   export FITCHECK_TEAM_ID=XXXXXXXXXX && xcodegen generate
+   ```
+
+   Those ten characters are the `DEVELOPMENT_TEAM` value under the target's **Build Settings › Signing** once a team is picked, and also appear on developer.apple.com under **Account › Membership details**. A project generated without the variable has no team, which is all a Simulator build needs and not enough for a device. If you change the bundle identifier, the `simctl` commands elsewhere in this README need your identifier instead of `com.mxo01.FitCheck`.
+
+3. **Install, trust, Developer Mode.** Pick the iPhone as the run destination and press ⌘R. iOS 26 requires **Developer Mode** — Settings › Privacy & Security › Developer Mode — which Xcode prompts for; the phone restarts and asks you to confirm. The first launch is then blocked as an untrusted developer: open **Settings › General › VPN & Device Management › Developer App**, tap your Apple ID, **Trust**, then launch Fit Check again.
+
+4. **Apple Intelligence is required.** Every iPhone from the 15 Pro onward supports it; the iPhone 15 and 15 Plus do not. Switch it on in **Settings › Apple Intelligence & Siri** and let the model finish downloading. Without it Fit Check opens and shows your closet, but `Style Me` returns "Apple Intelligence isn't available" or "switched off", and a photographed garment stops at the review step with no name, category or colours. The Simulator cannot reach Apple Intelligence either, so both paths are only real on the phone.
+
+5. **The permissions, in the order they appear.** Location is asked for at launch — "Fit Check uses your location to suggest outfits based on the local weather" — and is optional: refuse it and the app assumes a mild day, says so in the composer and the conditions sheet, and still styles. Allowed, the conditions sheet names the place it read. Camera is asked for the first time you open the capture sheet. The photo library picker runs out of process, so no library-wide alert appears.
+
+6. **Demo closet (optional).** The 39-garment wardrobe in [`Mocks/`](Mocks/README.md) is read only under `-seedDemo`. In Xcode, **Product › Scheme › Edit Scheme › Run › Arguments** and add `-seedDemo`, then run. It seeds only into an empty store, so a second launch adds nothing; delete the app to seed again. A scheme edited by hand is lost on the next `xcodegen generate`, because the project it lives in is regenerated. `-seedCloset` is a different flag: the five-garment fixture with one saved look that the UI tests assert against.
+
+7. **Seven days, then reinstall.** A free profile expires seven days after it is signed. The app then stops opening — not a crash, and nothing is lost. Reconnect the phone and press ⌘R again: the profile is renewed and the app opens with its closet, looks and settings intact, because reinstalling over the same bundle identifier keeps the local store. Changing the bundle identifier is a different app and starts empty. One free Apple ID can keep three side-loaded apps on a device at a time; a fourth means deleting one first. Photos, garments, looks and every decision stay on the phone: the only traffic out is the forecast — a coordinate rounded to two decimals to Open-Meteo — and the MapKit lookup that names the place.
+
+8. **If it does not work.**
+   * *"Signing for 'FitCheck' requires a development team"* — the project was generated without the team. `export FITCHECK_TEAM_ID=XXXXXXXXXX && xcodegen generate` (step 2). The value is read at generate time, so exporting it now without regenerating changes nothing.
+   * *"Untrusted Developer"* — step 3.
+   * *The app stops opening after about a week, or iOS says it is no longer available* — the profile expired; install from Xcode again (step 7).
+   * *Xcode says the app identifier cannot be registered* — the bundle identifier is still `com.mxo01.FitCheck`; change it and regenerate (step 2).
+   * **No WeatherKit, on purpose.** A free profile cannot carry the WeatherKit entitlement, so this build reads Open-Meteo. The entitlement and the one-value switch are described in the forecast paragraph above.
+
+---
+
 ### 🧪 Tests and CI
 
 The unit tests use [Swift Testing](https://developer.apple.com/documentation/testing) and run against the real SwiftData stack in memory, with the network and Apple Intelligence kept out of the way:
@@ -178,7 +225,7 @@ xcodebuild -project FitCheck.xcodeproj -scheme FitCheck \
   test -only-testing:FitCheckTests
 ```
 
-`.github/workflows/ci.yml` runs the same command on a macOS runner for every pull request, prints the coverage report, and fails below **15%** of the app target. The floor is low because the unit target cannot reach SwiftUI view bodies: the logic files are expected to sit near 100% — `ClosetExporter` is checked by reading the archive it produces back — while `Features/` is exercised by the UI tests.
+`.github/workflows/ci.yml` runs the same command on a macOS runner for every pull request, prints the coverage report, and fails below **15%** of the app target. The floor is low because the unit target cannot reach SwiftUI view bodies, and it holds only until #12 makes CI enforce the real standard: **100% line coverage on every file a branch touches, measured once at the gate.** What cannot reach that bar from the unit target is named file by file in the [coverage allowlist](./AGENTS.md#testing), each with its reason; anything missing from that list has no excuse. `ClosetExporter` is still checked by reading the archive it produces back, and `Features/` is exercised by the UI tests.
 
 ---
 

@@ -459,6 +459,7 @@ struct StylistPromptTests {
             occasion: "  cena con amici  ",
             coldSensitivity: 20,
             preferredStyle: "Smart Casual",
+            lookScope: .simple,
             excluding: [tee.id],
             now: morning
         )
@@ -490,6 +491,7 @@ struct StylistPromptTests {
             occasion: nil,
             coldSensitivity: 50,
             preferredStyle: "Casual",
+            lookScope: .simple,
             now: morning
         )
         let prompt = StylistPrompt.render(request, catalogue: .init(closet, limit: 60))
@@ -551,7 +553,8 @@ struct GenerationGuardTests {
                 weather: .placeholder,
                 occasion: nil,
                 coldSensitivity: 50,
-                preferredStyle: "Smart Casual"
+                preferredStyle: "Smart Casual",
+                lookScope: .simple
             )
         )
 

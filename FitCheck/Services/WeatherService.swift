@@ -102,17 +102,44 @@ extension CLLocationManager: LocationFixRequester {
     var recentLocation: CLLocation? { location }
 }
 
-/// Reads current conditions for the device's location from Open-Meteo.
+/// The one thing the service asks of the map: what to call a coordinate.
 ///
-/// This is the one thing in the app that talks to a server. WeatherKit would
-/// keep it inside Apple's stack, but it needs a paid Apple Developer
-/// membership to sign at all, which put the whole feature behind a
-/// subscription. Open-Meteo needs no account and no key.
+/// It is a protocol for the same reason as `LocationFixRequester`: naming a
+/// place goes through Apple's map stack, which cannot answer in the unit
+/// target, so a test that drives a fetch with a fake provider would otherwise
+/// still be waiting on MapKit.
+protocol PlaceNaming: Sendable {
+    /// "Pisa, Italy". An empty string when the map has no answer — a name is a
+    /// nicety on the sheet, never a reason for a reading to fail.
+    func name(for location: CLLocation) async -> String
+}
+
+/// The real naming: MapKit answers it, so the coordinate leaves the device
+/// through Apple's map stack exactly as a lookup in Maps would.
 ///
-/// The trade is that a coordinate leaves the device. It is rounded to two
-/// decimals — a little over a kilometre — before it goes anywhere, which is
-/// far coarser than the fix itself and makes no practical difference to a
-/// temperature reading.
+/// `MKReverseGeocodingRequest` rather than `CLGeocoder`, which is deprecated as
+/// of iOS 26.
+struct MapKitPlaceNamer: PlaceNaming {
+
+    func name(for location: CLLocation) async -> String {
+        guard let request = MKReverseGeocodingRequest(location: location) else { return "" }
+        guard let item = try? await request.mapItems.first else { return "" }
+
+        let address = item.address
+        return [address?.shortAddress, item.name]
+            .compactMap(\.self)
+            .first ?? ""
+    }
+}
+
+/// Reads current conditions for the device's location, through whichever
+/// `WeatherProvider` the build was handed.
+///
+/// This is the one thing in the app that talks to a server, and who it talks to
+/// is a seam: `WeatherProviderKind.active` decides. Today that is Open-Meteo —
+/// keyless, no account, and the only provider a free signing profile can carry.
+/// The release path is WeatherKit, which keeps the coordinate inside Apple's
+/// stack but needs the paid Developer Program.
 ///
 /// Both the location fix and the forecast are per-request: the app has no
 /// background modes and nothing is cached off-device.
@@ -129,6 +156,13 @@ final class WeatherService: NSObject {
     var effectiveSnapshot: WeatherSnapshot { snapshot ?? .placeholder }
 
     private let locationManager: any LocationFixRequester
+    /// Where the forecast comes from. Defaulted at the call site so the app
+    /// says nothing and a test can hand over a stand-in.
+    private let provider: any WeatherProvider
+    /// What to call a coordinate the device reported. Defaulted for the same
+    /// reason as `provider`: the fallback is MapKit, and a test that is not
+    /// asking about a place name should not be spending one.
+    private let naming: any PlaceNaming
     private var locationContinuation: CheckedContinuation<CLLocation, Error>?
     /// The deadline racing a pending fix, if any.
     private var locationTimeoutTask: Task<Void, Never>?
@@ -143,6 +177,16 @@ final class WeatherService: NSObject {
     /// the shared-fetch rule can be observed without watching the spinner.
     var isRefreshing: Bool { inFlight != nil }
 
+    /// A place the wearer named by hand, used instead of the device's fix.
+    ///
+    /// Session-only: naming a place is the fallback for a refused location, not
+    /// a home city saved in Settings, so it is gone on the next launch and
+    /// nothing about it is written down.
+    private var namedPlace: String?
+    /// The coordinate that came with `namedPlace`, kept apart from the label so
+    /// a reading never depends on re-resolving the name.
+    private var namedCoordinate: CLLocationCoordinate2D?
+
     /// How long a fix is given before the fetch gives up on it.
     ///
     /// A fix normally lands in a second or two. The wait needs a ceiling all
@@ -154,10 +198,14 @@ final class WeatherService: NSObject {
 
     init(
         location: any LocationFixRequester = CLLocationManager(),
-        deadline: Duration = .seconds(12)
+        deadline: Duration = .seconds(12),
+        provider: any WeatherProvider = WeatherProviderKind.active.make(),
+        naming: any PlaceNaming = MapKitPlaceNamer()
     ) {
         locationManager = location
         locationTimeout = deadline
+        self.provider = provider
+        self.naming = naming
         super.init()
         // Only a real manager has a delegate to wire and an accuracy to set; a
         // stand-in answers the requests itself.
@@ -198,14 +246,26 @@ final class WeatherService: NSObject {
         await task.value
     }
 
+    /// Reads the forecast for a place the wearer named, rather than for the
+    /// device.
+    ///
+    /// The place is stored before the fetch starts, so everything that refreshes
+    /// afterwards — the retry, a scene coming back — keeps reading the same
+    /// place instead of falling back to a fix that may never arrive. Naming
+    /// another place replaces it.
+    func readForecast(at coordinate: CLLocationCoordinate2D, place: String) async {
+        namedPlace = place
+        namedCoordinate = coordinate
+        await refresh()
+    }
+
     private func fetch() async {
         isLoading = true
         defer { isLoading = false }
 
         do {
-            let location = try await currentLocation()
-            let reading = try await OpenMeteo.current(at: location.coordinate)
-            let placeName = await reverseGeocode(location)
+            let place = try await readingPlace()
+            let reading = try await provider.current(at: Self.roundedForForecast(place.coordinate))
 
             snapshot = WeatherSnapshot(
                 temperature: reading.temperature,
@@ -216,7 +276,7 @@ final class WeatherService: NSObject {
                 windSpeed: reading.windSpeed,
                 condition: reading.condition,
                 symbolName: reading.symbolName,
-                locationName: placeName,
+                locationName: place.name,
                 retrievedAt: .now
             )
             lastError = nil
@@ -227,17 +287,36 @@ final class WeatherService: NSObject {
         }
     }
 
-    /// "Pisa, Italy". Uses MapKit's request type — `CLGeocoder` is deprecated
-    /// as of iOS 26. A failure here is not fatal: the sheet just omits the
-    /// place name.
-    private func reverseGeocode(_ location: CLLocation) async -> String {
-        guard let request = MKReverseGeocodingRequest(location: location) else { return "" }
-        guard let item = try? await request.mapItems.first else { return "" }
+    /// The coordinate to describe and the name to show for it.
+    ///
+    /// A named place wins over a fix and is never renamed: the wearer's own
+    /// wording is better than anything the map would answer, and it costs no
+    /// request. With no name stored this is the device path, which asks the
+    /// place namer — and gets an empty name when the map has nothing to say.
+    private func readingPlace() async throws -> (coordinate: CLLocationCoordinate2D, name: String) {
+        if let namedCoordinate, let namedPlace {
+            return (namedCoordinate, namedPlace)
+        }
 
-        let address = item.address
-        return [address?.shortAddress, item.name]
-            .compactMap(\.self)
-            .first ?? ""
+        let location = try await currentLocation()
+        return (location.coordinate, await naming.name(for: location))
+    }
+
+    /// The scale that leaves two decimals — a little over a kilometre.
+    private static let forecastCoordinateScale: Double = 100
+
+    /// The precision a coordinate is reduced to before it leaves the device.
+    ///
+    /// Two decimals is a little over a kilometre, and the reading is identical
+    /// at that resolution, so nothing finer has any reason to travel. The rule
+    /// lives here, at the one call into the provider, rather than in a provider:
+    /// whoever answers must not get to decide how much of a position it sees,
+    /// and a second implementation added to the seam inherits it for free.
+    private static func roundedForForecast(_ coordinate: CLLocationCoordinate2D) -> CLLocationCoordinate2D {
+        CLLocationCoordinate2D(
+            latitude: (coordinate.latitude * forecastCoordinateScale).rounded() / forecastCoordinateScale,
+            longitude: (coordinate.longitude * forecastCoordinateScale).rounded() / forecastCoordinateScale
+        )
     }
 
     private func currentLocation() async throws -> CLLocation {
@@ -338,166 +417,6 @@ extension WeatherService: CLLocationManagerDelegate {
                 resumeLocation(with: .failure(WeatherFetchError.locationDenied))
             default:
                 break
-            }
-        }
-    }
-}
-
-// MARK: - Open-Meteo
-
-/// The forecast provider. Free, keyless, and asked for metric units outright
-/// so nothing here has to convert.
-enum OpenMeteo {
-
-    struct Reading: Sendable {
-        var temperature: Double
-        var feelsLike: Double
-        var high: Double
-        var low: Double
-        var precipitationChance: Double
-        var windSpeed: Double
-        var condition: String
-        var symbolName: String
-    }
-
-    static func current(at coordinate: CLLocationCoordinate2D) async throws -> Reading {
-        var components = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!
-        components.queryItems = [
-            // Two decimals is a little over a kilometre. The reading is
-            // identical at that resolution and the request carries less.
-            .init(name: "latitude", value: String(format: "%.2f", coordinate.latitude)),
-            .init(name: "longitude", value: String(format: "%.2f", coordinate.longitude)),
-            .init(name: "current", value: "temperature_2m,apparent_temperature,weather_code,wind_speed_10m,is_day"),
-            .init(name: "daily", value: "temperature_2m_max,temperature_2m_min,precipitation_probability_max"),
-            .init(name: "wind_speed_unit", value: "kmh"),
-            .init(name: "timezone", value: "auto"),
-            .init(name: "forecast_days", value: "1")
-        ]
-
-        guard let url = components.url else {
-            throw WeatherFetchError.weatherUnavailable("Couldn't build the forecast request.")
-        }
-
-        let (data, response) = try await URLSession.shared.data(from: url)
-
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-            throw WeatherFetchError.weatherUnavailable(
-                "The weather service answered with an error (\(code))."
-            )
-        }
-
-        let payload = try JSONDecoder().decode(Payload.self, from: data)
-        let sky = Sky(code: payload.current.weatherCode, isDay: payload.current.isDay == 1)
-
-        return Reading(
-            temperature: payload.current.temperature,
-            feelsLike: payload.current.feelsLike,
-            high: payload.daily.high.first ?? payload.current.temperature,
-            low: payload.daily.low.first ?? payload.current.temperature,
-            // Reported as a percentage, and absent when the model has nothing
-            // to say about the day.
-            precipitationChance: Double(payload.daily.precipitationChance.first.flatMap { $0 } ?? 0) / 100,
-            windSpeed: payload.current.windSpeed,
-            condition: sky.label,
-            symbolName: sky.symbolName
-        )
-    }
-
-    // MARK: Wire format
-
-    private struct Payload: Decodable {
-        let current: Current
-        let daily: Daily
-
-        struct Current: Decodable {
-            let temperature: Double
-            let feelsLike: Double
-            let weatherCode: Int
-            let windSpeed: Double
-            let isDay: Int
-
-            enum CodingKeys: String, CodingKey {
-                case temperature = "temperature_2m"
-                case feelsLike = "apparent_temperature"
-                case weatherCode = "weather_code"
-                case windSpeed = "wind_speed_10m"
-                case isDay = "is_day"
-            }
-        }
-
-        struct Daily: Decodable {
-            let high: [Double]
-            let low: [Double]
-            let precipitationChance: [Int?]
-
-            enum CodingKeys: String, CodingKey {
-                case high = "temperature_2m_max"
-                case low = "temperature_2m_min"
-                case precipitationChance = "precipitation_probability_max"
-            }
-        }
-    }
-
-    /// WMO weather codes, which is how Open-Meteo describes the sky, mapped to
-    /// wording and an SF Symbol. WeatherKit handed both over ready-made.
-    struct Sky {
-        let label: String
-        let symbolName: String
-
-        init(code: Int, isDay: Bool) {
-            switch code {
-            case 0:
-                label = "Clear"
-                symbolName = isDay ? "sun.max" : "moon.stars"
-            case 1:
-                label = "Mainly clear"
-                symbolName = isDay ? "sun.max" : "moon.stars"
-            case 2:
-                label = "Partly cloudy"
-                symbolName = isDay ? "cloud.sun" : "cloud.moon"
-            case 3:
-                label = "Overcast"
-                symbolName = "cloud"
-            case 45, 48:
-                label = "Fog"
-                symbolName = "cloud.fog"
-            case 51, 53, 55:
-                label = "Drizzle"
-                symbolName = "cloud.drizzle"
-            case 56, 57:
-                label = "Freezing drizzle"
-                symbolName = "cloud.sleet"
-            case 61, 63:
-                label = "Rain"
-                symbolName = "cloud.rain"
-            case 65:
-                label = "Heavy rain"
-                symbolName = "cloud.heavyrain"
-            case 66, 67:
-                label = "Freezing rain"
-                symbolName = "cloud.sleet"
-            case 71, 73, 75, 77:
-                label = "Snow"
-                symbolName = "cloud.snow"
-            case 80, 81:
-                label = "Rain showers"
-                symbolName = "cloud.rain"
-            case 82:
-                label = "Heavy showers"
-                symbolName = "cloud.heavyrain"
-            case 85, 86:
-                label = "Snow showers"
-                symbolName = "cloud.snow"
-            case 95:
-                label = "Thunderstorm"
-                symbolName = "cloud.bolt.rain"
-            case 96, 99:
-                label = "Thunderstorm with hail"
-                symbolName = "cloud.bolt.rain"
-            default:
-                label = "Unknown"
-                symbolName = "cloud"
             }
         }
     }

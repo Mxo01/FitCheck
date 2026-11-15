@@ -11,6 +11,22 @@ struct FitCheckApp: App {
         ProcessInfo.processInfo.arguments.contains("-uiTesting")
     }
 
+    /// True when this app process is only hosting `FitCheckTests`.
+    ///
+    /// The unit bundle is app-hosted, so `xcodebuild test -only-testing:
+    /// FitCheckTests` launches the real app and everything it does at launch
+    /// runs inside the suite. This exists to keep that suite offline: a unit
+    /// test must never reach the network, prompt for a location, or leave its
+    /// coverage dependent on whether a forecast happened to come back.
+    ///
+    /// `XCTestConfigurationFilePath` is what the runner puts in the host's
+    /// environment. UI tests are excluded deliberately — they launch the app
+    /// for real, and the screenshot tour needs the forecast on screen.
+    static var isUnitTestHost: Bool {
+        ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+            && !isUITesting
+    }
+
     /// Seeds a small closet and one saved look, so UI tests can exercise the
     /// grid, the detail sheet and both deletion paths — none of which an empty
     /// store can reach.

@@ -70,9 +70,16 @@ final class ScrollUITests: XCTestCase {
         app.tabBars.buttons["Outfits"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Office Monday"].waitForExistence(timeout: 10))
 
-        // Three saved looks fit on one screen, so this checks the last one is
-        // reachable rather than that the list moves.
+        // Four saved looks no longer fit on one screen, so the last one starts
+        // below the fold: the swipe is part of the check now, because reaching
+        // it is what proves the list scrolls rather than merely renders.
         let last = app.staticTexts["Saturday Errands"]
+        var swipes = 0
+        while !last.isHittable, swipes < 4 {
+            app.swipeUp()
+            swipes += 1
+        }
+
         XCTAssertTrue(last.exists)
         XCTAssertTrue(last.isHittable, "The last saved look must not sit under the tab bar")
     }

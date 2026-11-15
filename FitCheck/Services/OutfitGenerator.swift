@@ -189,6 +189,9 @@ struct OutfitGenerator {
         /// 0 = runs cold (dress warmer), 100 = runs hot.
         var coldSensitivity: Int
         var preferredStyle: String
+        /// How much of a look the wearer asked for. The instructions read it,
+        /// and so does the schema's element cap: one value, three effects.
+        var lookScope: UserSettings.LookScope
         /// Garments to pass over — the look currently on screen.
         var excluding: Set<PersistentIdentifier> = []
         /// The moment being dressed for. The model reads the season, the
@@ -221,10 +224,12 @@ struct OutfitGenerator {
         let catalogue = Catalogue(request.garments, limit: catalogueLimit)
 
         do {
-            let session = LanguageModelSession(instructions: StylistPrompt.instructions)
+            let session = LanguageModelSession(
+                instructions: StylistPrompt.instructions(for: request.lookScope)
+            )
             let response = try await session.respond(
                 to: StylistPrompt.render(request, catalogue: catalogue),
-                schema: try catalogue.schema(),
+                schema: try catalogue.schema(maximumElements: request.lookScope.maximumElements),
                 includeSchemaInPrompt: true,
                 // High enough that two taps on Style Me rarely agree, low
                 // enough that the look still reads as considered.
@@ -327,7 +332,14 @@ struct OutfitGenerator {
         }
 
         /// Built fresh per request, because the valid ids are this closet's.
-        func schema() throws -> GenerationSchema {
+        ///
+        /// `maximumElements` is the look scope's own cap, passed by `generate`
+        /// from the same value the instructions quote — one number, so the
+        /// sentence the model reads and the answer it may emit cannot disagree.
+        /// The default is the Semplice cap, which is what a bare call means.
+        func schema(
+            maximumElements: Int = UserSettings.LookScope.simpleMaximumElements
+        ) throws -> GenerationSchema {
             let garmentID = DynamicGenerationSchema(
                 name: "GarmentID",
                 description: "A code from the closet listing",
@@ -344,7 +356,7 @@ struct OutfitGenerator {
                         schema: DynamicGenerationSchema(
                             arrayOf: DynamicGenerationSchema(referenceTo: "GarmentID"),
                             minimumElements: 1,
-                            maximumElements: 8
+                            maximumElements: maximumElements
                         )
                     ),
                     .init(
