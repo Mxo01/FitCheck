@@ -191,19 +191,21 @@ A free Apple ID installs Fit Check on your own iPhone: no paid Apple Developer P
    open FitCheck.xcodeproj
    ```
 
-   Select the `FitCheck` target › **Signing & Capabilities** › tick **Automatically manage signing** › set **Team** to your personal team. Xcode will refuse `com.mxo01.FitCheck`, because that identifier belongs to the repository owner, so change it in [`project.yml`](project.yml) under the `FitCheck` target's `settings`:
+   Select the `FitCheck` target › **Signing & Capabilities** › tick **Automatically manage signing** › set **Team** to your personal team, the entry that reads *"Your Name (Personal Team)"*. That is the whole signing setup: Xcode registers the App ID and mints the development certificate on the first run, and `com.mxo01.FitCheck` is usually still free to claim. If Xcode answers *"the app identifier cannot be registered"*, it is taken — choose another in [`project.yml`](project.yml) under the `FitCheck` target's `settings` and regenerate:
 
    ```yaml
    PRODUCT_BUNDLE_IDENTIFIER: com.yourname.FitCheck
    ```
 
-   The team ID is read from the environment when the project is generated, never from a tracked file. Export it and regenerate in the same shell:
+   **The team lives in the generated project, so every `xcodegen generate` erases it.** When you regenerate on purpose, put it back in the same shell so the project comes out already signed:
 
    ```bash
    export FITCHECK_TEAM_ID=XXXXXXXXXX && xcodegen generate
    ```
 
-   Those ten characters are the `DEVELOPMENT_TEAM` value under the target's **Build Settings › Signing** once a team is picked, and also appear on developer.apple.com under **Account › Membership details**. A project generated without the variable has no team, which is all a Simulator build needs and not enough for a device. If you change the bundle identifier, the `simctl` commands elsewhere in this README need your identifier instead of `com.mxo01.FitCheck`.
+   Read those ten characters from a build that already signed — `codesign -dv FitCheck.app` prints `TeamIdentifier=XXXXXXXXXX` — and not from the certificate's name. For a Personal Team the parenthetical in `Apple Development: you@example.com (….)` is a *different* identifier, and copying it produces "requires a development team" while looking entirely correct.
+
+   A project generated without the variable has no team, which is all a Simulator build needs and not enough for a device. Building for a device from the command line rather than from Xcode also needs `-allowProvisioningUpdates`; without it, automatic signing refuses with "unable to generate a profile". If you change the bundle identifier, the `simctl` commands elsewhere in this README need your identifier instead of `com.mxo01.FitCheck`.
 
 3. **Install, trust, Developer Mode.** Pick the iPhone as the run destination and press ⌘R. iOS 26 requires **Developer Mode** — Settings › Privacy & Security › Developer Mode — which Xcode prompts for; the phone restarts and asks you to confirm. The first launch is then blocked as an untrusted developer: open **Settings › General › VPN & Device Management › Developer App**, tap your Apple ID, **Trust**, then launch Fit Check again.
 
@@ -216,7 +218,7 @@ A free Apple ID installs Fit Check on your own iPhone: no paid Apple Developer P
 7. **Seven days, then reinstall.** A free profile expires seven days after it is signed. The app then stops opening — not a crash, and nothing is lost. Reconnect the phone and press ⌘R again: the profile is renewed and the app opens with its closet, looks and settings intact, because reinstalling over the same bundle identifier keeps the local store. Changing the bundle identifier is a different app and starts empty. One free Apple ID can keep three side-loaded apps on a device at a time; a fourth means deleting one first. Photos, garments, looks and every decision stay on the phone: the only traffic out is the forecast — a coordinate rounded to two decimals to Open-Meteo — and the MapKit lookup that names the place.
 
 8. **If it does not work.**
-   * *"Signing for 'FitCheck' requires a development team"* — the project was generated without the team. `export FITCHECK_TEAM_ID=XXXXXXXXXX && xcodegen generate` (step 2). The value is read at generate time, so exporting it now without regenerating changes nothing.
+   * *"Signing for 'FitCheck' requires a development team"* — the project was generated without the team, or a `xcodegen generate` since then erased the one Xcode had set. `export FITCHECK_TEAM_ID=XXXXXXXXXX && xcodegen generate` (step 2). The value is read at generate time, so exporting it now without regenerating changes nothing.
    * *"Untrusted Developer"* — step 3.
    * *The app stops opening after about a week, or iOS says it is no longer available* — the profile expired; install from Xcode again (step 7).
    * *Xcode says the app identifier cannot be registered* — the bundle identifier is still `com.mxo01.FitCheck`; change it and regenerate (step 2).
