@@ -20,6 +20,16 @@ struct HomeView: View {
 
     /// How tall the scrolling area actually is, so short results can fill it.
     @State private var resultHeight: CGFloat = 0
+    /// How tall the result is inside that area: together they say whether the
+    /// result scrolls, which is what decides the clearance below.
+    @State private var resultContentHeight: CGFloat = 0
+
+    /// Room left under the result's last row once it scrolls, for the same
+    /// reason as the composer's: the tab bar floats over the content on a glass
+    /// pill, and the platform's inset puts the content under it, not clear of
+    /// it. Scaled because the row and the pill grow with the type size,
+    /// conditional because a result that fits must keep the layout it has today.
+    @ScaledMetric(relativeTo: .body) private var bottomClearance: CGFloat = 16
 
     var body: some View {
         VStack(spacing: 0) {
@@ -72,14 +82,28 @@ struct HomeView: View {
                     // buttons to the bottom. Taller results simply exceed the
                     // minimum and scroll as before.
                     .frame(minHeight: resultHeight, alignment: .top)
+                    // Measured before the clearance below, so the clearance
+                    // cannot feed its own height back into the condition.
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
+                        resultContentHeight = $0
+                    }
+                    .padding(.bottom, isResultOverflowing ? bottomClearance : 0)
             }
-            .scrollIndicators(.hidden)
+            .scrollIndicators(isResultOverflowing ? .automatic : .hidden)
+            .scrollBounceBehavior(isResultOverflowing ? .always : .basedOnSize, axes: .vertical)
             .scrollDismissesKeyboard(.immediately)
             .padding(.horizontal, -16)
             .onGeometryChange(for: CGFloat.self) { proxy in
                 proxy.size.height
             } action: { resultHeight = $0 }
         }
+    }
+
+    /// True once the result outgrows its viewport — the only case that owes the
+    /// bottom clearance and the scroll affordances. `resultHeight` is zero until
+    /// the first layout pass, so it is excluded rather than read as an overflow.
+    private var isResultOverflowing: Bool {
+        resultHeight > 0 && resultContentHeight > resultHeight
     }
 
     private var loadingLayout: some View {
@@ -115,16 +139,30 @@ struct HomeHeader: View {
     @Environment(\.theme) private var theme
     @Environment(\.localization) private var l
 
+    /// 13pt at the default setting, footnote's own size.
+    @ScaledMetric(relativeTo: .footnote) private var dateSize: CGFloat = 13
+    /// The condition glyph and the degree beside it are one fact, so they share
+    /// one metric and grow together.
+    @ScaledMetric(relativeTo: .footnote) private var conditionSize: CGFloat = 14
+    /// The affordance chevron: small, but it is a control's own marking rather
+    /// than artwork, so it follows the words it sits next to.
+    @ScaledMetric(relativeTo: .caption) private var chevronSize: CGFloat = 10
+    /// The pill's 34pt is a floor, not a cap: "No weather" and a degree both
+    /// grow, and a fixed height cut their descenders at the accessibility
+    /// sizes.
+    @ScaledMetric(relativeTo: .footnote) private var pillHeight: CGFloat = 34
+
     var body: some View {
         HStack {
             // The locale is given to the style rather than left to the
             // device: the interface language can be an override the system
             // does not know about.
             Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(l.locale)))
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: dateSize, weight: .semibold))
                 .foregroundStyle(theme.foregroundTertiary)
+                .fixedSize(horizontal: false, vertical: true)
 
-            Spacer()
+            Spacer(minLength: 8)
 
             Button {
                 app.weatherSheetPresented = true
@@ -134,24 +172,24 @@ struct HomeHeader: View {
                         ProgressView().controlSize(.mini)
                     } else {
                         Image(systemName: weather.snapshot?.symbolName ?? "cloud.slash")
-                            .font(.system(size: 14))
+                            .font(.system(size: conditionSize))
                             .foregroundStyle(theme.foregroundSecondary)
                     }
 
                     // An unexplained em-dash reads as a glitch; naming the
                     // state points at the sheet that explains it.
                     Text(weather.snapshot?.temperatureLabel ?? l("No weather", table: "Home"))
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: conditionSize, weight: .semibold))
                         .foregroundStyle(
                             weather.snapshot == nil ? theme.foregroundSecondary : theme.foreground
                         )
 
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.system(size: chevronSize, weight: .bold))
                         .foregroundStyle(theme.foregroundTertiary)
                 }
                 .padding(.horizontal, 12)
-                .frame(height: 34)
+                .frame(minHeight: pillHeight)
                 .contentShape(.capsule)
             }
             .buttonStyle(.plain)
@@ -174,21 +212,39 @@ struct AskBar: View {
     @Environment(\.theme) private var theme
     @Environment(\.localization) private var l
 
+    @ScaledMetric(relativeTo: .subheadline) private var glyphSize: CGFloat = 15
+    /// 15.5pt at the default setting, between subheadline's 15 and body's 17.
+    /// The nearest style carries the scaling, which keeps the field's size
+    /// where it is at the default setting.
+    @ScaledMetric(relativeTo: .subheadline) private var fieldSize: CGFloat = 15.5
+    /// A floor: the field below it wraps at the accessibility sizes and the
+    /// capsule has to grow under it rather than cut the second line.
+    @ScaledMetric(relativeTo: .subheadline) private var barHeight: CGFloat = 40
+
     var body: some View {
         @Bindable var app = app
 
         HStack(spacing: 9) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 15, weight: .medium))
+                .font(.system(size: glyphSize, weight: .medium))
                 .foregroundStyle(theme.foregroundSecondary)
 
-            TextField(l("Ask for another look…", table: "Home"), text: $app.query)
-                .font(.system(size: 15.5))
-                .foregroundStyle(theme.foreground)
-                .lineLimit(1)
-                .focused($isFocused)
-                .submitLabel(.go)
-                .onSubmit { submit() }
+            // Two lines, not one: a single line truncated the placeholder —
+            // and then the ask itself — to "Ask for anoth…" at the
+            // accessibility sizes, and the bar is the only place to type.
+            // At the default setting an empty field is still one line tall,
+            // so the bar does not move.
+            TextField(
+                l("Ask for another look…", table: "Home"),
+                text: $app.query,
+                axis: .vertical
+            )
+            .font(.system(size: fieldSize))
+            .foregroundStyle(theme.foreground)
+            .lineLimit(1...2)
+            .focused($isFocused)
+            .submitLabel(.go)
+            .onSubmit { submit() }
 
             // Always here, not only once something is typed: an empty field
             // means "anything for today", which is a perfectly good ask and
@@ -197,7 +253,7 @@ struct AskBar: View {
         }
         .padding(.leading, 14)
         .padding(.trailing, 4)
-        .frame(height: 40)
+        .frame(minHeight: barHeight)
         .glassEffect(.regular, in: .capsule)
     }
 

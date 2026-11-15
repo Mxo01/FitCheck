@@ -129,18 +129,18 @@
         }
       }
     },
-    "Cancel" : {
+    "Captures the garment in the frame" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cancel"
+            "value" : "Captures the garment in the frame"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Annulla"
+            "value" : "Cattura il capo nell’inquadratura"
           }
         }
       }
@@ -173,6 +173,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Controlla Impostazioni › Apple Intelligence e Siri"
+          }
+        }
+      }
+    },
+    "Choose from library" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose from library"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli dalla libreria"
           }
         }
       }
@@ -333,6 +349,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Scarta la foto"
+          }
+        }
+      }
+    },
+    "Discards the photo and the detected details" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discards the photo and the detected details"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scarta la foto e i dettagli rilevati"
           }
         }
       }
@@ -609,6 +641,22 @@
         }
       }
     },
+    "Picks a photo you already took" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Picks a photo you already took"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sceglie una foto che hai già scattato"
+          }
+        }
+      }
+    },
     "Processing photo" : {
       "localizations" : {
         "en" : {
@@ -705,18 +753,18 @@
         }
       }
     },
-    "Save" : {
+    "Saves the garment to your closet" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Save"
+            "value" : "Saves the garment to your closet"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Salva"
+            "value" : "Salva il capo nel tuo armadio"
           }
         }
       }
@@ -765,6 +813,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Qualcosa è andato storto durante la lettura della foto. La foto è ancora qui. Non è stato salvato nulla."
+          }
+        }
+      }
+    },
+    "Take photo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Take photo"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scatta la foto"
           }
         }
       }

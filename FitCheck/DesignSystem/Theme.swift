@@ -81,7 +81,36 @@ struct Theme {
     /// Action buttons always appear in pairs — an accent button with a glass
     /// one under or beside it — so both take their height from here rather
     /// than each carrying its own default. They drifted apart once already.
+    ///
+    /// This is the *default* height. A control that has to hold a label takes
+    /// `ScaledControlHeight` below instead, so it grows with the wearer's text
+    /// size rather than clipping a wrapped title at the accessibility sizes.
     static let controlHeight: CGFloat = 52
+
+    /// The outfit collage tile's resting height. A floor: the name and the
+    /// category inside it grow, so `OutfitCollage` declares
+    /// `@ScaledMetric(relativeTo: .caption)` over this number and the tile
+    /// grows under them.
+    static let collageTile: CGFloat = 105
+
+    /// The saved-look row's 2×2 collage width — the small sibling of
+    /// `collageTile`, drawn beside a name and a piece count instead of alone in
+    /// a card. A floor like the tile above, and on the same `.caption` basis:
+    /// `SavedOutfitRow` declares `@ScaledMetric(relativeTo: .caption)` over it,
+    /// so the block grows with the words around it rather than leaving them a
+    /// narrow column.
+    static let savedCollageWidth: CGFloat = 96
+
+    /// The action row that pairs an accent and a glass button. Declared here
+    /// once so the pair keeps matching heights; each row that draws it scales
+    /// it itself, never by passing a scaled number down.
+    static let actionRowHeight: CGFloat = 68
+
+    /// The smallest comfortable target for a control that is only a glyph or a
+    /// short word — icon-only toolbar actions, the closet's chips. A view that
+    /// is shorter than this at the default setting frames itself to it as a
+    /// *floor*, scaled from `.body` like the labels it sits beside.
+    static let minHitArea: CGFloat = 44
 
     // MARK: Corner radii
 
@@ -121,6 +150,30 @@ struct Theme {
         startPoint: .topLeading,
         endPoint: .bottomTrailing
     )
+}
+
+// MARK: - Scaled metrics
+
+/// `Theme.controlHeight` once the wearer's text size is taken into account.
+///
+/// The constant above is right for a shape and wrong for a control that holds
+/// text: at the accessibility sizes a 52pt button clips the second line of its
+/// own title. Components that size a control read this instead —
+/// `@ScaledControlHeight private var controlHeight` — which resolves to 52 at
+/// the default setting, so nothing moves there, and scales from `.body`, the
+/// style those controls' labels use.
+///
+/// It is a `DynamicProperty` rather than a function so the value is read where
+/// SwiftUI already tracks the environment, and it is the reason consumers in
+/// other folders do not each need their own `@ScaledMetric` literal:
+/// `@ScaledControlHeight private var controlHeight`.
+@propertyWrapper
+struct ScaledControlHeight: DynamicProperty {
+    @ScaledMetric(relativeTo: .body) private var height = Theme.controlHeight
+
+    init() {}
+
+    var wrappedValue: CGFloat { height }
 }
 
 // MARK: - Environment

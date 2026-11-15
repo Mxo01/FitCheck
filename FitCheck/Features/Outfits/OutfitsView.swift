@@ -15,6 +15,18 @@ struct OutfitsView: View {
     @Query(sort: \Outfit.createdAt, order: .reverse)
     private var outfits: [Outfit]
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// 13pt at the default setting — the count reads at footnote's size, the
+    /// nearest style to it.
+    @ScaledMetric(relativeTo: .footnote) private var countSize: CGFloat = 13
+    /// 17pt semibold: the empty state's headline sits at body's size, so body
+    /// carries its scaling.
+    @ScaledMetric(relativeTo: .body) private var emptyTitleSize: CGFloat = 17
+    /// 14pt — between footnote's 13 and subheadline's 15; the nearer of the
+    /// two carries the sentence, as the header's count already does.
+    @ScaledMetric(relativeTo: .footnote) private var emptyBodySize: CGFloat = 14
+
     var body: some View {
         VStack(spacing: 12) {
             HStack {
@@ -22,7 +34,7 @@ struct OutfitsView: View {
                 // "1 look salvato" and "3 look salvati" are two forms, not two
                 // fragments concatenated at the call site.
                 Text(l("\(outfits.count) saved look", table: "Outfits"))
-                    .font(.system(size: 13))
+                    .font(.system(size: countSize))
                     .foregroundStyle(theme.foregroundTertiary)
                 Spacer()
             }
@@ -30,8 +42,14 @@ struct OutfitsView: View {
             .padding(.top, 8)
 
             if outfits.isEmpty {
-                emptyState
-                Spacer()
+                // Scrolls rather than sitting under a spacer: at AX5 the icon,
+                // the headline and the sentence are taller than the space left
+                // below the count, and a spacer would push the last line off
+                // the screen instead of letting it move.
+                ScrollView {
+                    emptyState
+                }
+                .scrollIndicators(.hidden)
             } else {
                 list
             }
@@ -79,15 +97,20 @@ struct OutfitsView: View {
         VStack(spacing: 10) {
             HangerIcon(size: 90)
             Text(l("No saved outfits", table: "Outfits"))
-                .font(.system(size: 17, weight: .semibold))
+                .font(.system(size: emptyTitleSize, weight: .semibold))
                 .foregroundStyle(theme.foreground)
+                .multilineTextAlignment(.center)
             Text(l("Tap the heart on a generated look to keep it here.", table: "Outfits"))
-                .font(.system(size: 14))
+                .font(.system(size: emptyBodySize))
                 .multilineTextAlignment(.center)
                 .foregroundStyle(theme.foregroundSecondary)
-                .frame(maxWidth: 240)
+                // 240pt at the default setting keeps the sentence off the
+                // edges; past `xxLarge` that column would be a few characters
+                // wide, so the cap lifts and the sentence uses the screen.
+                .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? nil : 240)
         }
         .padding(.top, 60)
+        .padding(.horizontal, 20)
         .frame(maxWidth: .infinity)
     }
 

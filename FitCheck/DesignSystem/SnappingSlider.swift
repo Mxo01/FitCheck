@@ -16,6 +16,14 @@ struct SnappingSlider: View {
     /// The positions the thumb settles on.
     var stops: [Int] = [0, 50, 100]
 
+    /// What the slider adjusts, taken from the caller's own catalog.
+    ///
+    /// The control knows it is a slider, not what it sets, so the words come
+    /// from whoever places it — the same way `AccentButton` takes its title.
+    /// Without it VoiceOver announces an unnamed adjustable control between
+    /// two labelled headings.
+    var label: String?
+
     @Environment(\.theme) private var theme
 
     /// What the slider actually shows. Kept separate from `value` so the drag
@@ -28,6 +36,17 @@ struct SnappingSlider: View {
     @State private var isDragging = false
 
     var body: some View {
+        // The row survives at AX5 because a slider is the whole row: the thumb
+        // travels along the full width and the track keeps the height the
+        // system gives it, so nothing has to wrap or stack.
+        if let label {
+            slider.accessibilityLabel(Text(verbatim: label))
+        } else {
+            slider
+        }
+    }
+
+    private var slider: some View {
         Slider(
             value: Binding(
                 get: { draft ?? Double(value) },

@@ -14,6 +14,19 @@ struct SettingsView: View {
     /// The archive waiting to be handed on, presented in the share sheet.
     @State private var exported: ExportedArchive?
 
+    /// 17pt at the default setting: the title of a preference block, set at
+    /// body's size inside its card.
+    @ScaledMetric(relativeTo: .body) private var rowTitleSize: CGFloat = 17
+    /// 15pt — a value read back beside a title, at subheadline's size.
+    @ScaledMetric(relativeTo: .subheadline) private var valueSize: CGFloat = 15
+    /// 12pt, the three words under the cold-sensitivity slider.
+    @ScaledMetric(relativeTo: .caption) private var scaleSize: CGFloat = 12
+    /// 14pt, the export row's download arrow. It is drawn in the line of a
+    /// 15pt label rather than into a frame of its own, so it grows with it.
+    @ScaledMetric(relativeTo: .footnote) private var exportGlyphSize: CGFloat = 14
+    /// 13pt, the privacy paragraph at the foot of the screen.
+    @ScaledMetric(relativeTo: .footnote) private var footnoteSize: CGFloat = 13
+
     var body: some View {
         @Bindable var settings = settings
 
@@ -24,7 +37,8 @@ struct SettingsView: View {
                 VStack(spacing: 0) {
                     SectionCaption(text: l("Appearance", table: "Settings"), symbol: "circle.lefthalf.filled")
                     InsetCard {
-                        SegmentedControl(
+                        SettingsChoice(
+                            title: l("Appearance", table: "Settings"),
                             options: UserSettings.Appearance.allCases.map { ($0, appearanceLabel($0)) },
                             selection: $settings.appearance
                         )
@@ -58,7 +72,11 @@ struct SettingsView: View {
                     SectionCaption(text: l("Notifications", table: "Settings"), symbol: "bell")
                     InsetCard {
                         InsetRow(title: l("Daily Morning Reminder", table: "Settings")) {
-                            Toggle("", isOn: $settings.morningReminderEnabled)
+                            // The switch has no visible words of its own, so the
+                            // label it is set with is what VoiceOver reads: an
+                            // unnamed switch beside the row's separate title
+                            // announced "switch, on" with nothing to attach it to.
+                            Toggle(l("Daily Morning Reminder", table: "Settings"), isOn: $settings.morningReminderEnabled)
                                 .labelsHidden()
                                 .tint(Theme.green)
                                 .onChange(of: settings.morningReminderEnabled) { _, isOn in
@@ -78,13 +96,19 @@ struct SettingsView: View {
                         InsetRow(title: l("Time", table: "Settings"), showsDivider: false) {
                             // A wheel, not a cycling button: four taps to move
                             // one slot backwards was the wrong affordance.
+                            //
+                            // Compact rather than wheel: it reads as one value
+                            // and opens at the size it is asked for. The row
+                            // hands it the full width once the title no longer
+                            // fits beside it, so the time is never squeezed.
                             DatePicker(
-                                "",
+                                l("Time", table: "Settings"),
                                 selection: $settings.reminderDate,
                                 displayedComponents: .hourAndMinute
                             )
                             .labelsHidden()
                             .datePickerStyle(.compact)
+                            .accessibilityLabel(Text(verbatim: l("Time", table: "Settings")))
                         }
                         .opacity(settings.morningReminderEnabled ? 1 : 0.4)
                         .disabled(!settings.morningReminderEnabled)
@@ -98,27 +122,51 @@ struct SettingsView: View {
                     SectionCaption(text: l("AI & Preferences", table: "Settings"), symbol: "sparkles")
                     InsetCard {
                         VStack(alignment: .leading, spacing: 8) {
-                            HStack(alignment: .firstTextBaseline) {
-                                Text(l("Cold Sensitivity", table: "Settings"))
-                                    .font(.system(size: 17))
-                                    .foregroundStyle(theme.foreground)
-                                Spacer()
-                                Text(settings.sensitivityLabel(l))
-                                    .font(.system(size: 15))
-                                    .foregroundStyle(theme.foregroundSecondary)
+                            // The title and the value read back share a line
+                            // while the value fits beside it; past `xxLarge` the
+                            // title keeps the full width and the value moves
+                            // under it, the way `InsetRow` arranges its own
+                            // rows. Squeezing both into one line cut the Italian
+                            // value to three characters.
+                            ViewThatFits(in: .horizontal) {
+                                HStack(alignment: .firstTextBaseline) {
+                                    sensitivityTitle
+                                    Spacer(minLength: 8)
+                                    sensitivityValue
+                                }
+                                VStack(alignment: .leading, spacing: 4) {
+                                    sensitivityTitle
+                                    sensitivityValue
+                                }
                             }
 
-                            SnappingSlider(value: $settings.coldSensitivity)
+                            // Named, and it answers with the scale's own word
+                            // rather than a bare percentage: VoiceOver reads
+                            // "Cold Sensitivity, Runs cold, adjustable".
+                            SnappingSlider(
+                                value: $settings.coldSensitivity,
+                                label: l("Cold Sensitivity", table: "Settings")
+                            )
+                            .accessibilityValue(Text(verbatim: settings.sensitivityLabel(l)))
 
-                            HStack {
-                                Text(l("Runs cold", table: "Settings"))
-                                Spacer()
-                                Text(l("Normal", table: "Settings"))
-                                Spacer()
-                                Text(l("Runs hot", table: "Settings"))
+                            // Three words across the width stop meaning
+                            // anything once each of them needs most of it; past
+                            // that they stack in reading order, cold to hot,
+                            // which is still the scale the slider moves along.
+                            ViewThatFits(in: .horizontal) {
+                                HStack {
+                                    scaleWord(l("Runs cold", table: "Settings"))
+                                    Spacer(minLength: 8)
+                                    scaleWord(l("Normal", table: "Settings"))
+                                    Spacer(minLength: 8)
+                                    scaleWord(l("Runs hot", table: "Settings"))
+                                }
+                                VStack(alignment: .leading, spacing: 2) {
+                                    scaleWord(l("Runs cold", table: "Settings"))
+                                    scaleWord(l("Normal", table: "Settings"))
+                                    scaleWord(l("Runs hot", table: "Settings"))
+                                }
                             }
-                            .font(.system(size: 12))
-                            .foregroundStyle(theme.foregroundTertiary)
                         }
                         .padding(.horizontal, 16)
                         .padding(.vertical, 14)
@@ -129,9 +177,10 @@ struct SettingsView: View {
 
                         VStack(alignment: .leading, spacing: 10) {
                             Text(l("Default Style", table: "Settings"))
-                                .font(.system(size: 17))
+                                .font(.system(size: rowTitleSize))
                                 .foregroundStyle(theme.foreground)
-                            SegmentedControl(
+                            SettingsChoice(
+                                title: l("Default Style", table: "Settings"),
                                 options: UserSettings.Style.allCases.map { ($0, styleLabel($0)) },
                                 selection: $settings.preferredStyle
                             )
@@ -145,9 +194,10 @@ struct SettingsView: View {
 
                         VStack(alignment: .leading, spacing: 10) {
                             Text(l("Look Scope", table: "Settings"))
-                                .font(.system(size: 17))
+                                .font(.system(size: rowTitleSize))
                                 .foregroundStyle(theme.foreground)
-                            SegmentedControl(
+                            SettingsChoice(
+                                title: l("Look Scope", table: "Settings"),
                                 options: UserSettings.LookScope.allCases.map { ($0, $0.label(l)) },
                                 selection: $settings.lookScope
                             )
@@ -164,17 +214,17 @@ struct SettingsView: View {
                     InsetCard {
                         InsetRow(title: l("iCloud Sync", table: "Settings")) {
                             Text(l("Off · On-Device", table: "Settings"))
-                                .font(.system(size: 15))
+                                .font(.system(size: valueSize))
                                 .foregroundStyle(theme.foregroundSecondary)
                         }
                         Button(action: export) {
                             InsetRow(title: l("Export Your Closet", table: "Settings")) {
                                 HStack(spacing: 6) {
                                     Text(l("ZIP · \(items.count) item", table: "Settings"))
-                                        .font(.system(size: 15))
+                                        .font(.system(size: valueSize))
                                         .foregroundStyle(theme.foregroundSecondary)
                                     Image(systemName: "square.and.arrow.down")
-                                        .font(.system(size: 14))
+                                        .font(.system(size: exportGlyphSize))
                                         .foregroundStyle(theme.foregroundTertiary)
                                 }
                             }
@@ -200,7 +250,7 @@ struct SettingsView: View {
                             table: "Settings"
                         )
                     )
-                    .font(.system(size: 13))
+                    .font(.system(size: footnoteSize))
                     .lineSpacing(2)
                     .foregroundStyle(theme.foregroundTertiary)
                     .padding(.horizontal, 36)
@@ -215,6 +265,27 @@ struct SettingsView: View {
             ShareSheet(items: [archive.url])
                 .presentationDetents([.medium, .large])
         }
+    }
+
+    // MARK: Pieces
+
+    private var sensitivityTitle: some View {
+        Text(l("Cold Sensitivity", table: "Settings"))
+            .font(.system(size: rowTitleSize))
+            .foregroundStyle(theme.foreground)
+    }
+
+    private var sensitivityValue: some View {
+        Text(settings.sensitivityLabel(l))
+            .font(.system(size: valueSize))
+            .foregroundStyle(theme.foregroundSecondary)
+    }
+
+    /// One word of the cold-to-hot scale under the slider.
+    private func scaleWord(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: scaleSize))
+            .foregroundStyle(theme.foregroundTertiary)
     }
 
     // MARK: Labels
@@ -290,6 +361,42 @@ struct SettingsView: View {
                 l("Worn history reset", table: "Settings"),
                 l("Suggestions start from scratch", table: "Settings")
             )
+        }
+    }
+}
+
+/// How an "Appearance"-sized choice is offered to the reader.
+///
+/// A segmented control draws every option on one line and truncates whatever
+/// does not fit — at AX5 "Informale", "Casual curato" and "Formale" become
+/// "In…", "Ca…" and "Fo…". Past the accessibility sizes the same choice is
+/// offered as the menu the Language row already uses: the selected word in
+/// full, the rest in a list set at the reader's size. Below that the system
+/// control is untouched, so the default render does not move.
+private struct SettingsChoice<Value: Hashable>: View {
+    let title: String
+    let options: [(value: Value, label: String)]
+    @Binding var selection: Value
+
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    var body: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            Picker(title, selection: $selection) {
+                ForEach(options, id: \.value) { option in
+                    Text(option.label).tag(option.value)
+                }
+            }
+            .pickerStyle(.menu)
+            .labelsHidden()
+            .accessibilityLabel(Text(verbatim: title))
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            SegmentedControl(options: options, selection: $selection)
+                // The control hides its own label and draws only the options:
+                // without this, VoiceOver reads three buttons and never says
+                // what they choose.
+                .accessibilityLabel(Text(verbatim: title))
         }
     }
 }

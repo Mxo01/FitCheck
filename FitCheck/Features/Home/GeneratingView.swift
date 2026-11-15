@@ -15,6 +15,13 @@ struct GeneratingView: View {
     @Environment(\.theme) private var theme
     @Environment(\.localization) private var l
 
+    /// The headline and the ghosted action label are the same 17pt semibold,
+    /// body's own size at the default setting.
+    @ScaledMetric(relativeTo: .body) private var labelSize: CGFloat = 17
+    /// The ghost pair has to hold the geometry of the real pair it stands in
+    /// for, so it takes the same scaled control height those buttons do.
+    @ScaledControlHeight private var controlHeight
+
     var body: some View {
         VStack(spacing: 16) {
             VStack(spacing: 22) {
@@ -22,8 +29,9 @@ struct GeneratingView: View {
                     ProgressView()
                         .tint(Color(hex: 0x8B7BE8))
                     Text(l("Apple Intelligence is styling…", table: "Home"))
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.system(size: labelSize, weight: .semibold))
                         .foregroundStyle(theme.foreground)
+                        .multilineTextAlignment(.center)
                 }
 
                 VStack(spacing: 9) {
@@ -39,7 +47,12 @@ struct GeneratingView: View {
             }
             .padding(.horizontal, 26)
             .frame(maxWidth: .infinity)
-            .frame(height: 286)
+            // A floor rather than a height: 286pt is where the four rows rest
+            // at the default setting, and at the accessibility sizes they need
+            // more room than that. The constant must not scale — a card that
+            // grew by the type multiplier would reserve twice the room its own
+            // rows ask for — so the content takes over past it.
+            .frame(minHeight: 286)
             .background(theme.card, in: .rect(cornerRadius: 26.5))
             .modifier(AIGlowModifier(cornerRadius: 28))
 
@@ -49,18 +62,21 @@ struct GeneratingView: View {
             // where the favourite button goes.
             HStack(spacing: 10) {
                 Text(l("Skip", table: "Home"))
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.system(size: labelSize, weight: .semibold))
                     .foregroundStyle(theme.accentForeground)
                     .frame(maxWidth: .infinity)
-                    .frame(height: Theme.controlHeight)
+                    .frame(minHeight: controlHeight)
                     .background(theme.accent, in: .rect(cornerRadius: Theme.Radius.button))
 
                 Color.clear
-                    .frame(width: Theme.controlHeight, height: Theme.controlHeight)
+                    .frame(width: controlHeight, height: controlHeight)
                     .glassEffect(.regular, in: .circle)
             }
             .opacity(0.35)
             .allowsHitTesting(false)
+            // Inert, so it is not a control: left in the tree, VoiceOver offers
+            // "Skip" and an unlabelled button that do nothing.
+            .accessibilityHidden(true)
         }
     }
 
@@ -90,26 +106,79 @@ private struct InputRow: View {
 
     @Environment(\.theme) private var theme
 
+    @ScaledMetric(relativeTo: .footnote) private var symbolSize: CGFloat = 14
+    /// The glyph column: it has to widen with the symbol or the label starts
+    /// under a clipped icon.
+    @ScaledMetric(relativeTo: .footnote) private var symbolColumn: CGFloat = 18
+    /// 14.5pt at the default setting, between footnote's 13 and subheadline's
+    /// 15; the nearer of the two carries the scaling.
+    @ScaledMetric(relativeTo: .subheadline) private var labelSize: CGFloat = 14.5
+    /// 13.5pt at the default setting, footnote's own size.
+    @ScaledMetric(relativeTo: .footnote) private var valueSize: CGFloat = 13.5
+    /// The row's 38pt resting height, as a floor: a value that wraps at the
+    /// accessibility sizes needs the room.
+    @ScaledMetric(relativeTo: .subheadline) private var minimumHeight: CGFloat = 38
+
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: symbol)
-                .font(.system(size: 14))
-                .foregroundStyle(theme.foregroundSecondary)
-                .frame(width: 18)
-
-            Text(label)
-                .font(.system(size: 14.5, weight: .medium))
-                .foregroundStyle(theme.foreground)
-
-            Spacer(minLength: 8)
-
-            Text(value)
-                .font(.system(size: 13.5))
-                .foregroundStyle(theme.foregroundTertiary)
-                .lineLimit(1)
+        // Label and value share the row until they cannot: at AX5 "Weather"
+        // and "18° partly cloudy" are each half the row on their own, and an
+        // HStack would truncate both. Past that point the value drops under
+        // its label, keeping the glyph column. `ViewThatFits` measures, so the
+        // switch needs no threshold of its own.
+        ViewThatFits(in: .horizontal) {
+            row(isStacked: false)
+            row(isStacked: true)
         }
         .padding(.horizontal, 14)
-        .frame(height: 38)
+        .frame(minHeight: minimumHeight)
         .background(theme.fill, in: .rect(cornerRadius: 13))
+    }
+
+    private var glyph: some View {
+        Image(systemName: symbol)
+            .font(.system(size: symbolSize))
+            .foregroundStyle(theme.foregroundSecondary)
+            .frame(width: symbolColumn)
+            // The label beside it already names the row.
+            .accessibilityHidden(true)
+    }
+
+    private var labelText: some View {
+        Text(label)
+            .font(.system(size: labelSize, weight: .medium))
+            .foregroundStyle(theme.foreground)
+    }
+
+    private func row(isStacked: Bool) -> some View {
+        Group {
+            if isStacked {
+                HStack(alignment: .top, spacing: 10) {
+                    glyph
+                    VStack(alignment: .leading, spacing: 2) {
+                        labelText
+                        valueText
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                HStack(spacing: 10) {
+                    glyph
+                    labelText
+                    Spacer(minLength: 8)
+                    // One line here, where the row is still side by side: a
+                    // truncated ask reads as the whole answer in a single line.
+                    // The stacked variant below wraps it instead.
+                    valueText
+                        .lineLimit(1)
+                }
+            }
+        }
+    }
+
+    private var valueText: some View {
+        Text(value)
+            .font(.system(size: valueSize))
+            .foregroundStyle(theme.foregroundTertiary)
+            .multilineTextAlignment(.leading)
     }
 }
