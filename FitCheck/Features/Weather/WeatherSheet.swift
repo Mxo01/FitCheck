@@ -9,7 +9,15 @@ struct WeatherSheet: View {
     let isLoading: Bool
     @Binding var measuredHeight: CGFloat
 
+    /// Inherited from the app root, which owns the service. The retry here is
+    /// the same fetch the pill waits on, not a second one of its own.
+    @Environment(WeatherService.self) private var weather
     @Environment(\.theme) private var theme
+
+    /// A reading goes stale on the hour, so a minute is fine enough grain to
+    /// catch the mark while the sheet is open, and coarse enough to cost
+    /// nothing.
+    private static let staleTick: TimeInterval = 60
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -91,19 +99,51 @@ struct WeatherSheet: View {
             .foregroundStyle(theme.foregroundTertiary)
             .padding(.top, 18)
 
-        if snapshot.isStale {
+        // The sheet can sit on screen across the three-hour mark, and the
+        // banner used to be decided once when the body ran, so it only ever
+        // showed up after reopening. The timeline is the sheet's own clock:
+        // it ticks only while this view is on screen and goes away with it.
+        TimelineView(.periodic(from: .now, by: Self.staleTick)) { context in
+            if snapshot.isStale(at: context.date) {
+                staleBanner(snapshot, at: context.date)
+            }
+        }
+    }
+
+    /// The warning banner, with the way to do something about it.
+    private func staleBanner(_ snapshot: WeatherSnapshot, at now: Date) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 Image(systemName: "exclamationmark.circle.fill")
                     .foregroundStyle(.white, Theme.orange)
-                Text("This reading is \(snapshot.ageLabel).")
+                Text("This reading is \(snapshot.ageLabel(at: now)).")
                     .font(.system(size: 13))
                     .foregroundStyle(Color(hex: 0x8A5A00))
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(.horizontal, 13)
-            .padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.orange.opacity(0.12), in: .rect(cornerRadius: 14))
-            .padding(.top, 14)
+
+            retry
+        }
+        .padding(.horizontal, 13)
+        .padding(.vertical, 10)
+        .background(Theme.orange.opacity(0.12), in: .rect(cornerRadius: 14))
+        .padding(.top, 14)
+    }
+
+    /// Reads the conditions again, wherever the sheet says the reading is
+    /// missing or old.
+    ///
+    /// Withheld while a fetch runs rather than merely disabled: the service
+    /// would fold a second tap into the fetch already running, so the button
+    /// would look live and do nothing visible.
+    @ViewBuilder
+    private var retry: some View {
+        if !weather.isLoading {
+            GlassButton(title: "Try again", systemImage: "arrow.clockwise", height: 44) {
+                Task { await weather.refresh() }
+            }
+            .accessibilityIdentifier("weatherRetry")
         }
     }
 
@@ -147,7 +187,11 @@ struct WeatherSheet: View {
                 .font(.system(size: 13))
                 .foregroundStyle(theme.foregroundTertiary)
                 .padding(.top, 4)
+
+            retry
+                .padding(.top, 6)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 12)
     }
 

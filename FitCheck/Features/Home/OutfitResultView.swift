@@ -75,27 +75,59 @@ struct OutfitResultView: View {
 
     private func toggleSaved() {
         if let savedID = app.savedOutfitID {
-            // Straight to the one row by id, rather than fetching every saved
-            // outfit to find it.
-            if let existing = context.registeredModel(for: savedID) as Outfit? {
-                context.delete(existing)
-                try? context.save()
-            }
-            app.savedOutfitID = nil
-            app.showToast(.info, "Removed from saved outfits", "You can save it again any time")
+            askToUnsave(savedID)
             return
         }
 
-        let outfit = Outfit(
+        let items = app.currentOutfit
+        // Saving twice is one save, so a look already in the store comes back
+        // rather than gaining a second row.
+        if let alreadySaved = OutfitLibrary.existing(matching: items, in: context) {
+            app.savedOutfitID = alreadySaved.persistentModelID
+            app.showToast(.info, "Already in your saved outfits", "This look is saved — find it in Outfits")
+            return
+        }
+
+        // An outfit row holding no garments is not a look, so there is nothing
+        // to file.
+        guard let outfit = OutfitLibrary.save(
+            items,
             name: app.lookTitle.isEmpty ? "Today's Look" : app.lookTitle,
             weatherSummary: weather.snapshot?.summary ?? "",
-            items: app.currentOutfit
-        )
-        context.insert(outfit)
-        try? context.save()
+            in: context
+        ) else {
+            app.showToast(.info, "Nothing to save yet", "Style a look first")
+            return
+        }
 
         app.savedOutfitID = outfit.persistentModelID
         app.showToast(.success, "Outfit saved", "Find it in the Outfits tab")
+    }
+
+    /// Unsaving is the same promise as deleting a garment, so it asks the same
+    /// way. The alert outlives this body, so only the id and the context are
+    /// captured — never the model.
+    private func askToUnsave(_ savedID: PersistentIdentifier) {
+        // Read the context and the state *now*: a closure reaching back through
+        // a captured `self` later gets a stale environment.
+        let context = self.context
+        let app = self.app
+        let look = app.lookTitle.isEmpty ? "This look" : "“\(app.lookTitle)”"
+
+        app.confirm(
+            message: "\(look) will be removed from your saved outfits. The garments stay in your closet.",
+            action: "Remove Outfit"
+        ) {
+            // A row already gone says nothing: it was deleted from the Outfits
+            // tab while this look was on screen, and claiming a removal that
+            // had already happened would be a lie.
+            if OutfitLibrary.remove(savedID, in: context) {
+                app.showToast(.success, "Removed from saved outfits", "The garments stay in your closet")
+            }
+            // Either way the heart is cleared: the look is not saved any more,
+            // and saying otherwise would offer to unsave it again.
+            app.savedOutfitID = nil
+        }
     }
 }
 

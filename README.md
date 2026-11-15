@@ -142,6 +142,8 @@ open FitCheck.xcodeproj
 
 Regenerate the project (`xcodegen generate`) any time `project.yml` changes or after pulling changes that touch it.
 
+`FitCheck/Info.plist` is generated from `project.yml`'s `info.properties` and is gitignored: never edit or commit it, and add usage strings there instead. [`FitCheck/PrivacyInfo.xcprivacy`](FitCheck/PrivacyInfo.xcprivacy) is tracked source — the app declares no tracking and no collected data, and lists `UserDefaults` as its only required-reason API.
+
 #### Running in the Simulator
 
 Two things behave differently there, and both look like bugs the first time:

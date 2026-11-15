@@ -35,6 +35,21 @@ final class ClothingItem {
     var lastWornDate: Date?
     var createdAt: Date
 
+    /// The saved looks holding this garment.
+    ///
+    /// This is not for the interface to read: it is the other end of
+    /// `Outfit.items`, and it is what keeps a garment wearable in several
+    /// looks at once. Without it the link is one-sided, and SwiftData resolves
+    /// it on the next save by moving the shared row to the newer look — the
+    /// older look then reads back empty from a fresh context even though the
+    /// outfit on screen still shows the garment beside its name.
+    ///
+    /// Nullifies in both directions, the way the delete-confirmation copy
+    /// promises: removing a garment leaves its looks minus that piece, and
+    /// removing a look never removes the garment.
+    @Relationship(deleteRule: .nullify, inverse: \Outfit.items)
+    var outfits: [Outfit] = []
+
     init(
         name: String,
         category: ClothingCategory,

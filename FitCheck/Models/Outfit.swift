@@ -34,19 +34,50 @@ final class Outfit {
             : "Saved \(date) · \(weatherSummary)"
     }
 
-    /// Items ordered the way the collage lays them out.
+    /// Every item in the look, ordered the way the collage stacks them.
     ///
-    /// Anything outside the layering order — a scarf, a belt — follows it
-    /// rather than being dropped. The old version returned only the four
-    /// layered categories, so a saved look with an accessory in it showed
-    /// three tiles and quietly lost the fourth.
+    /// The invariant is that ordering may reorder, never drop: each garment
+    /// appears exactly once. Ranked categories come first in
+    /// `ClothingCategory.layeringOrder`; two garments of the same category
+    /// both survive, side by side in the order they were added; anything
+    /// unranked — a scarf, a belt — follows the ranked pieces in `items`
+    /// order.
+    ///
+    /// The old version took one item per ranked category, so a look with two
+    /// tops or an accessory showed three tiles and quietly lost the rest.
     var orderedItems: [ClothingItem] {
-        let layered = ClothingCategory.layeringOrder.compactMap { category in
-            items.first { $0.category == category }
-        }
-        let rest = items.filter { item in
-            !layered.contains { $0.persistentModelID == item.persistentModelID }
-        }
-        return layered + rest
+        // `sorted` is not stable, so the original index is the tie-break.
+        items.enumerated()
+            .sorted { lhs, rhs in
+                let lhsRank = Self.layeringRank(lhs.element.category)
+                let rhsRank = Self.layeringRank(rhs.element.category)
+                return lhsRank == rhsRank
+                    ? lhs.offset < rhs.offset
+                    : lhsRank < rhsRank
+            }
+            .map(\.element)
+    }
+
+    /// How many tiles a saved-outfit collage shows. Everything past this is
+    /// summarised in the "+N" pill.
+    static let collageTileLimit = 4
+
+    /// The tiles the collage draws, and how many garments they leave out.
+    ///
+    /// A view cannot summarise what it cannot count, and the row's own body is
+    /// unreachable from the unit target — so the split lives here, where the
+    /// ordering rule already does.
+    func collage(limit: Int = Outfit.collageTileLimit) -> (visible: [ClothingItem], overflow: Int) {
+        // Read once: `orderedItems` walks the relationship.
+        let ordered = orderedItems
+        let visible = Array(ordered.prefix(limit))
+        return (visible, ordered.count - visible.count)
+    }
+
+    /// Where a category sits in the layering order. Unranked categories sort
+    /// past every ranked one instead of being filtered out.
+    private static func layeringRank(_ category: ClothingCategory) -> Int {
+        ClothingCategory.layeringOrder.firstIndex(of: category)
+            ?? ClothingCategory.layeringOrder.count
     }
 }

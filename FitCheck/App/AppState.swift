@@ -50,6 +50,16 @@ final class AppState {
     var partialOutfit: [ClothingItem] = []
     var modelUnavailability: ModelUnavailability?
 
+    /// Everything the wearer has already been shown, as one set.
+    ///
+    /// Generating again is almost always a skip, and a skip that returns the
+    /// same look reads as a broken button. Both looks go in: in `noMatch` the
+    /// model's selection sits in `partialOutfit`, so excluding only the look on
+    /// screen let a skip hand back the same pieces.
+    var exclusionSet: Set<PersistentIdentifier> {
+        Set((currentOutfit + partialOutfit).map(\.persistentModelID))
+    }
+
     // MARK: Closet
     enum Layout { case grid, list }
 
@@ -125,10 +135,7 @@ final class AppState {
             occasion: occasion?.isEmpty == false ? occasion : nil,
             coldSensitivity: settings.coldSensitivity,
             preferredStyle: settings.preferredStyle.rawValue,
-            // Whatever is on screen right now. Generating again is almost
-            // always a skip, and a skip that returns the same look reads as a
-            // broken button.
-            excluding: Set(currentOutfit.map(\.persistentModelID))
+            excluding: exclusionSet
         )
         let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.persistentModelID, $0) })
         // A garment deleted while the model was thinking must not come back

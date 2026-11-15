@@ -240,34 +240,46 @@ struct SelectionBadge: View {
 struct SavedOutfitRow: View {
     let outfit: Outfit
 
+    /// The collage is 2×2: a look with more pieces summarises the rest in the
+    /// "+N" pill rather than pretending it is complete.
+    private static let tileCornerRadius: CGFloat = 9
+
     @Environment(\.theme) private var theme
 
     var body: some View {
-        // Read once: `orderedItems` walks the relationship, and indexing it
-        // per tile rebuilt the whole list eight times a row.
-        let ordered = outfit.orderedItems
+        // Read once: `collage` walks the relationship, and indexing it per
+        // tile rebuilt the whole list eight times a row.
+        let collage = outfit.collage()
+        let tiles = collage.visible
+        let overflow = collage.overflow
 
         HStack(spacing: 14) {
             LazyVGrid(
                 columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 2),
                 spacing: 5
             ) {
-                ForEach(0..<4, id: \.self) { index in
+                ForEach(0..<Outfit.collageTileLimit, id: \.self) { index in
                     Group {
-                        if index < ordered.count {
+                        if index < tiles.count {
                             GarmentThumbnail(
-                                item: ordered[index],
-                                cornerRadius: 9,
+                                item: tiles[index],
+                                cornerRadius: Self.tileCornerRadius,
                                 showsCaption: false
                             )
                         } else {
-                            RoundedRectangle(cornerRadius: 9).fill(theme.tile)
+                            RoundedRectangle(cornerRadius: Self.tileCornerRadius)
+                                .fill(theme.tile)
                         }
                     }
                     .aspectRatio(1, contentMode: .fit)
                 }
             }
             .frame(width: 96)
+            .overlay(alignment: .bottomTrailing) {
+                if overflow > 0 {
+                    overflowPill(count: overflow)
+                }
+            }
 
             VStack(alignment: .leading, spacing: 5) {
                 Text(outfit.name)
@@ -286,6 +298,21 @@ struct SavedOutfitRow: View {
                 .strokeBorder(theme.cardBorder, lineWidth: 0.5)
         }
         .shadow(color: .black.opacity(0.05), radius: 6, y: 3)
+    }
+
+    /// How many garments the collage left out.
+    ///
+    /// The tiles sit on `theme.card`, so a theme fill reads here where a
+    /// material would pick up whatever photo it happens to cover.
+    private func overflowPill(count: Int) -> some View {
+        Text("+\(count)")
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(theme.foreground)
+            .padding(.horizontal, 5)
+            .frame(minWidth: 18, minHeight: 18)
+            .background(theme.fill, in: .rect(cornerRadius: Self.tileCornerRadius))
+            .padding(4)
+            .accessibilityLabel("\(count) more pieces")
     }
 }
 
@@ -337,6 +364,27 @@ struct ItemDetailSheet: View {
             }
 
             InsetCard {
+                // The two fields a person can judge on sight, and the ones the
+                // stylist reads first: a misread name or palette had no route
+                // to correction short of deleting the garment.
+                InsetRow(title: "Name") {
+                    TextField("Name", text: $item.name)
+                        .font(.system(size: 17))
+                        .foregroundStyle(theme.foreground)
+                        .multilineTextAlignment(.trailing)
+                        .tint(theme.foregroundSecondary)
+                        .submitLabel(.done)
+                }
+                InsetRow(title: "Colours") {
+                    // Empty stays empty on the model: the placeholder says the
+                    // palette is unrecorded rather than writing a guess into it.
+                    TextField("Not detected", text: $item.colours)
+                        .font(.system(size: 17))
+                        .foregroundStyle(theme.foreground)
+                        .multilineTextAlignment(.trailing)
+                        .tint(theme.foregroundSecondary)
+                        .submitLabel(.done)
+                }
                 InsetRow(title: "Category") {
                     picker(ClothingCategory.allCases, selection: $item.category, label: \.label)
                 }

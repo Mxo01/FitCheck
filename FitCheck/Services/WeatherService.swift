@@ -27,8 +27,26 @@ struct WeatherSnapshot: Equatable, Sendable {
     var precipitationLabel: String { "\(Int((precipitationChance * 100).rounded()))%" }
     var windLabel: String { "\(Int(windSpeed.rounded())) km/h" }
 
+    /// A reading older than this stops describing the current conditions,
+    /// though it is still worth more than none.
+    private static let staleAfter: TimeInterval = 3 * 3600
+
     /// The prototype surfaces a warning banner once the reading goes stale.
-    var isStale: Bool { Date.now.timeIntervalSince(retrievedAt) > 3 * 3600 }
+    /// Kept as a `.now` convenience for the callers that only need a yes or no
+    /// (RootView's scene-phase refresh); the sheet asks against its own clock.
+    var isStale: Bool { isStale(at: .now) }
+
+    /// Pure on purpose: a view can ask it against a ticking clock, and a test
+    /// against any date, without either reaching for the wall clock again.
+    func isStale(at now: Date) -> Bool {
+        now.timeIntervalSince(retrievedAt) > Self.staleAfter
+    }
+
+    /// How far behind the clock the reading is, in the banner's wording.
+    func ageLabel(at now: Date) -> String {
+        let hours = Int(now.timeIntervalSince(retrievedAt) / 3600)
+        return hours < 1 ? "just now" : "\(hours) hour\(hours == 1 ? "" : "s") old"
+    }
 
     /// Set when this is a stand-in rather than a real reading, so the UI can
     /// say so instead of presenting invented numbers as fact.
@@ -43,16 +61,12 @@ struct WeatherSnapshot: Equatable, Sendable {
         condition: "Unknown", symbolName: "cloud",
         locationName: "", retrievedAt: .now, isPlaceholder: true
     )
-
-    var ageLabel: String {
-        let hours = Int(Date.now.timeIntervalSince(retrievedAt) / 3600)
-        return hours < 1 ? "just now" : "\(hours) hour\(hours == 1 ? "" : "s") old"
-    }
 }
 
 enum WeatherFetchError: LocalizedError {
     case locationDenied
     case locationUnavailable
+    case locationTimedOut
     case weatherUnavailable(String)
 
     var errorDescription: String? {
@@ -61,10 +75,31 @@ enum WeatherFetchError: LocalizedError {
             "Location access is off, so Fit Check can't read local conditions."
         case .locationUnavailable:
             "Couldn't determine your location."
+        case .locationTimedOut:
+            "Location took too long to answer. Check that Location Services is on and try again."
         case .weatherUnavailable(let reason):
             reason
         }
     }
+}
+
+/// The piece of CoreLocation the service actually needs, so a test can hand it
+/// one that never answers instead of waiting on a real radio.
+///
+/// The permission status, the last fix the system already has, and the two
+/// requests are the whole surface: everything else `CLLocationManager` offers
+/// is either set once at init or delivered through the delegate.
+protocol LocationFixRequester: AnyObject {
+    var authorizationStatus: CLAuthorizationStatus { get }
+    var recentLocation: CLLocation? { get }
+    func requestWhenInUseAuthorization()
+    func requestLocation()
+}
+
+extension CLLocationManager: LocationFixRequester {
+    /// `location` is what the old staleness check read: a fix the system
+    /// already holds is worth reusing while it is still recent.
+    var recentLocation: CLLocation? { location }
 }
 
 /// Reads current conditions for the device's location from Open-Meteo.
@@ -93,16 +128,43 @@ final class WeatherService: NSObject {
     /// never dead-ends on a missing forecast.
     var effectiveSnapshot: WeatherSnapshot { snapshot ?? .placeholder }
 
-    private let locationManager = CLLocationManager()
+    private let locationManager: any LocationFixRequester
     private var locationContinuation: CheckedContinuation<CLLocation, Error>?
+    /// The deadline racing a pending fix, if any.
+    private var locationTimeoutTask: Task<Void, Never>?
     /// The refresh in flight, if any. Callers arriving meanwhile wait on it
     /// instead of starting a second one.
     private var inFlight: Task<Void, Never>?
+    /// Identifies which `refresh()` installed `inFlight`, so the call that owns
+    /// the slot is the only one that clears it.
+    private var inFlightOwner: UUID?
 
-    override init() {
+    /// Whether a refresh is in flight. A read-only view of the slot above, so
+    /// the shared-fetch rule can be observed without watching the spinner.
+    var isRefreshing: Bool { inFlight != nil }
+
+    /// How long a fix is given before the fetch gives up on it.
+    ///
+    /// A fix normally lands in a second or two. The wait needs a ceiling all
+    /// the same: the permission prompt can be left unanswered, and indoors the
+    /// radio can stay without a sky view, and neither callback ever arrives.
+    /// Twelve seconds is well past a slow first fix and short enough that
+    /// nobody reads the sheet as frozen.
+    private let locationTimeout: Duration
+
+    init(
+        location: any LocationFixRequester = CLLocationManager(),
+        deadline: Duration = .seconds(12)
+    ) {
+        locationManager = location
+        locationTimeout = deadline
         super.init()
-        locationManager.delegate = self
-        locationManager.desiredAccuracy = kCLLocationAccuracyKilometer
+        // Only a real manager has a delegate to wire and an accuracy to set; a
+        // stand-in answers the requests itself.
+        if let manager = location as? CLLocationManager {
+            manager.delegate = self
+            manager.desiredAccuracy = kCLLocationAccuracyKilometer
+        }
     }
 
     /// Reads the forecast again. Concurrent calls share one fetch.
@@ -116,10 +178,24 @@ final class WeatherService: NSObject {
             await inFlight.value
             return
         }
+
+        let owner = UUID()
+        inFlightOwner = owner
         let task = Task { await fetch() }
         inFlight = task
+
+        // Whatever `fetch()` does — return, be cancelled, or one day let an
+        // error escape — this caller settles the slot exactly once, and `defer`
+        // is what makes that true on every exit path. The owner check keeps a
+        // later refresh's task from being wiped by an earlier one unwinding.
+        defer {
+            if inFlightOwner == owner {
+                inFlight = nil
+                inFlightOwner = nil
+            }
+        }
+
         await task.value
-        inFlight = nil
     }
 
     private func fetch() async {
@@ -172,7 +248,7 @@ final class WeatherService: NSObject {
         case .notDetermined:
             break
         default:
-            if let existing = locationManager.location,
+            if let existing = locationManager.recentLocation,
                existing.timestamp.timeIntervalSinceNow > -600 {
                 return existing
             }
@@ -180,6 +256,12 @@ final class WeatherService: NSObject {
 
         return try await withCheckedThrowingContinuation { continuation in
             locationContinuation = continuation
+            // The deadline goes up before the request: a continuation left
+            // waiting on a callback that never comes used to hang this fetch
+            // for good, with the pill spinning and the sheet on "Reading
+            // conditions".
+            scheduleLocationTimeout()
+
             if status == .notDetermined {
                 // Ask, and let the answer drive the rest: the authorisation
                 // callback requests the fix once allowed, or fails this
@@ -193,9 +275,32 @@ final class WeatherService: NSObject {
         }
     }
 
-    private func resumeLocation(with result: Result<CLLocation, Error>) {
+    private func scheduleLocationTimeout() {
+        locationTimeoutTask?.cancel()
+        // Read the deadline here: a task body reaching back for it through
+        // `self` would be reading whatever the property holds by then.
+        let deadline = locationTimeout
+        locationTimeoutTask = Task { [weak self] in
+            try? await Task.sleep(for: deadline)
+            // A cancelled sleep returns at once; the deadline is over because
+            // the fix already landed, so there is nothing to fail.
+            guard !Task.isCancelled else { return }
+            self?.resumeLocation(with: .failure(WeatherFetchError.locationTimedOut))
+        }
+    }
+
+    /// The only way a pending fix ends, whichever side won the race. Clearing
+    /// the continuation first is what makes a late callback a no-op, and
+    /// cancelling the deadline here is what keeps a handled fix from leaving a
+    /// task behind to fire into an empty slot.
+    ///
+    /// Internal rather than private so a test can deliver a fix nobody is
+    /// waiting for and prove it is inert.
+    func resumeLocation(with result: Result<CLLocation, Error>) {
         guard let continuation = locationContinuation else { return }
         locationContinuation = nil
+        locationTimeoutTask?.cancel()
+        locationTimeoutTask = nil
         continuation.resume(with: result)
     }
 }
