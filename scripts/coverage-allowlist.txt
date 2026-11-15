@@ -1,0 +1,38 @@
+# Files the coverage gate accepts below 100%, with the reason on the record.
+#
+# Read by scripts/coverage_gate.py on every pull request. One explicit path per
+# line, then a tab (or two spaces), then why the file cannot reach the standard
+# from the unit target. Blank lines and lines starting with # are ignored. No
+# globs: a file that reaches the standard is a one-line removal, and a new file
+# is a conscious decision rather than something swept in by a pattern.
+#
+# Anything not listed here is expected at 100%. The prose account, entry by
+# entry, is in AGENTS.md under Testing; the two must not disagree.
+#
+# Seeded from the gate measurement on the localisation branch: 215 tests,
+# 37 suites, app target 21.44%.
+
+FitCheck/App/AppState.swift	generate awaits the live model (the seam is #13); the toast dismissal needs a clock the type does not take
+FitCheck/App/FitCheckApp.swift	process wiring: container creation and the store opener and deleter need a launched app
+FitCheck/App/RootView.swift	SwiftUI view body: the tab shell is only reachable from the UI tests
+FitCheck/DesignSystem/GarmentViews.swift	SwiftUI view body: only reachable from the UI tests, the uncovered remainder is layout
+FitCheck/DesignSystem/GlassComponents.swift	SwiftUI view body: only reachable from the UI tests, the uncovered remainder is material and layout
+FitCheck/Features/AddGarment/AddGarmentFlow.swift	SwiftUI view body: the capture to review flow is only reachable from the UI tests
+FitCheck/Features/AddGarment/CameraController.swift	AVCaptureSession capture: no camera and no authorisation prompt in the unit target
+FitCheck/Features/AddGarment/ProcessingViews.swift	SwiftUI view body: only reachable from the UI tests, the logic it shows lives in the segmenter
+FitCheck/Features/Home/ComposerView.swift	SwiftUI view body: only reachable from the UI tests, the uncovered remainder is presentation
+FitCheck/Features/Home/GeneratingView.swift	SwiftUI view body: only reachable from the UI tests, it renders AppState's generation state
+FitCheck/Features/Home/HomeView.swift	SwiftUI view body: only reachable from the UI tests, its rules live in AppState
+FitCheck/Features/Home/OutfitResultView.swift	SwiftUI view body: only reachable from the UI tests, the collage is tested through OutfitCollage
+FitCheck/Features/Outfits/OutfitsView.swift	SwiftUI view body: only reachable from the UI tests, saving and deleting live in OutfitLibrary
+FitCheck/Features/Recovery/StoreRecoveryView.swift	SwiftUI view body: only reachable from the UI tests, the decision it shows is StoreOpener's and is tested
+FitCheck/Features/Settings/SettingsView.swift	SwiftUI view body: only reachable from the UI tests, the export is tested by reading its zip back
+FitCheck/Features/Wardrobe/ClosetCells.swift	SwiftUI view body: only reachable from the UI tests, the cells render the query results
+FitCheck/Features/Wardrobe/ClosetView.swift	SwiftUI view body: only reachable from the UI tests, the selection rules live in AppState
+FitCheck/Features/Weather/WeatherSheet.swift	SwiftUI view body: only reachable from the UI tests, the conditions come from WeatherService
+FitCheck/Models/UserSettings.swift	defensive branches no input reaches, plus the UI-testing defaults branch
+FitCheck/Services/GarmentClassifier.swift	Vision and the live inference need model assets, its prompt builder is covered
+FitCheck/Services/Localization.swift	the live model probe default reads the device's own availability answer
+FitCheck/Services/OutfitGenerator.swift	generate past the empty-closet guard awaits the live model
+FitCheck/Services/ReminderScheduler.swift	UNUserNotificationCenter calls and storedLocalization await a real authorisation prompt
+FitCheck/Services/WeatherService.swift	the MapKit place namer and the CoreLocation delegate callbacks cannot answer in the unit target

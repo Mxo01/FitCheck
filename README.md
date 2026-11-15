@@ -236,7 +236,7 @@ xcodebuild -project FitCheck.xcodeproj -scheme FitCheck \
   test -only-testing:FitCheckTests
 ```
 
-`.github/workflows/ci.yml` runs the same command on a macOS runner for every pull request, prints the coverage report, and fails below **15%** of the app target. The floor is low because the unit target cannot reach SwiftUI view bodies, and it holds only until #12 makes CI enforce the real standard: **100% line coverage on every file a branch touches, measured once at the gate.** What cannot reach that bar from the unit target is named file by file in the [coverage allowlist](./AGENTS.md#testing), each with its reason; anything missing from that list has no excuse. `ClosetExporter` is still checked by reading the archive it produces back, and `Features/` is exercised by the UI tests.
+`.github/workflows/ci.yml` runs the same command on a macOS runner for every pull request, prints the coverage report, then runs [`scripts/coverage_gate.py`](./scripts/coverage_gate.py), which requires **100% line coverage on every Swift file under `FitCheck/` that the pull request touches.** A file that cannot reach the standard from the unit target is named in [`scripts/coverage-allowlist.txt`](./scripts/coverage-allowlist.txt) with its reason, one path per line; anything missing from that list has no excuse, and [AGENTS.md](./AGENTS.md#testing) documents the entries and why each one exists. On a push to `main` the gate does not run: the merge that landed there already ran it. `ClosetExporter` is still checked by reading the archive it produces back, and `Features/` is exercised by the UI tests.
 
 ---
 
