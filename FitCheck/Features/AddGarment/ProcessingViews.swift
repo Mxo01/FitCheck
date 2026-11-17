@@ -186,6 +186,10 @@ struct ReviewView: View {
     @Environment(\.theme) private var theme
     @Environment(\.localization) private var l
     @State private var edited: GarmentCandidate
+    /// The cut-out Vision produced, kept so choosing the original photo is
+    /// reversible: the control takes `edited.cutout` to nil, and this brings
+    /// it back.
+    private let segmentationCutout: UIImage?
 
     /// 17 at the default setting for the chrome's actions (body), the fields
     /// they sit beside (body again), and the preview badge's 11 and 12
@@ -208,6 +212,7 @@ struct ReviewView: View {
         self.onRetake = onRetake
         self.onConfirm = onConfirm
         self.onDiscard = onDiscard
+        self.segmentationCutout = candidate.cutout
         _edited = State(initialValue: candidate)
     }
 
@@ -348,6 +353,20 @@ struct ReviewView: View {
                 }
                 .padding(14)
             }
+
+            // Segmentation succeeding is not the user choosing the cut-out.
+            // The photo is one tap away, and the corner is free: the status
+            // badge owns the other one.
+            if segmentationCutout != nil {
+                VStack {
+                    Spacer()
+                    HStack {
+                        Spacer()
+                        photoControl
+                    }
+                }
+                .padding(14)
+            }
         }
         .frame(height: 232)
         .clipShape(.rect(cornerRadius: 26))
@@ -355,6 +374,48 @@ struct ReviewView: View {
             RoundedRectangle(cornerRadius: 26)
                 .strokeBorder(theme.cardBorder, lineWidth: 0.5)
         }
+    }
+
+    /// Whether the preview has fallen back to the untouched photo.
+    private var showsOriginal: Bool {
+        segmentationCutout != nil && edited.cutout == nil
+    }
+
+    /// One tap between the cut-out and the photo it came from.
+    ///
+    /// Saving uses the cut-out whenever there is one, so choosing the original
+    /// sets it to nil: the garment is stored with the whole photo instead, and
+    /// the name and details corrected below survive either way. The control is
+    /// a toggle so a tap made by mistake costs another tap, not a retake.
+    private var photoControl: some View {
+        Button {
+            edited.cutout = showsOriginal ? segmentationCutout : nil
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: showsOriginal ? "person.crop.rectangle" : "photo")
+                    .font(.system(size: badgeGlyphSize, weight: .bold))
+                Text(showsOriginal
+                     ? l("Cut-out", table: "AddGarment")
+                     : l("Original photo", table: "AddGarment"))
+                    .font(.system(size: badgeSize, weight: .semibold))
+            }
+            .foregroundStyle(theme.foreground)
+            .padding(.horizontal, badgePadding)
+            .frame(minHeight: badgeHeight)
+            .background(theme.card, in: .capsule)
+        }
+        .buttonStyle(.plain)
+        .overlay {
+            Capsule().strokeBorder(theme.cardBorder, lineWidth: 0.5)
+        }
+        // The chip's two words change with the state, so the label says what
+        // the tap shows rather than what the chip is currently named.
+        .accessibilityLabel(showsOriginal
+            ? l("Show the cut-out", table: "AddGarment")
+            : l("Show the original photo", table: "AddGarment"))
+        .accessibilityHint(showsOriginal
+            ? l("Saves the garment with its background removed", table: "AddGarment")
+            : l("Saves the whole photo instead of the cut-out", table: "AddGarment"))
     }
 }
 
