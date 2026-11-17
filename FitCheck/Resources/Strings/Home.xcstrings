@@ -153,6 +153,22 @@
         }
       }
     },
+    "Beach" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Beach"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mare"
+          }
+        }
+      }
+    },
     "Closet" : {
       "localizations" : {
         "en" : {
@@ -169,50 +185,18 @@
         }
       }
     },
-    "Describe the day, or let Fit Check pick from your closet for %lld°C and %@ skies." : {
+    "Describe the day, or let Fit Check pick from your closet for the current weather." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Describe the day, or let Fit Check pick from your closet for %lld°C and %@ skies."
+            "value" : "Describe the day, or let Fit Check pick from your closet for the current weather."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Descrivi la giornata, oppure lascia che Fit Check scelga dal tuo armadio per %lld °C e cielo %@."
-          }
-        }
-      }
-    },
-    "Describe the day, or let Fit Check pick from your closet once the weather loads." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Describe the day, or let Fit Check pick from your closet once the weather loads."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Descrivi la giornata, oppure lascia che Fit Check scelga dal tuo armadio appena arriva il meteo."
-          }
-        }
-      }
-    },
-    "Describe the day, or let Fit Check pick from your closet. Local conditions aren't available, so it'll assume a mild day." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Describe the day, or let Fit Check pick from your closet. Local conditions aren't available, so it'll assume a mild day."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Descrivi la giornata, oppure lascia che Fit Check scelga dal tuo armadio. Le condizioni locali non sono disponibili, quindi darà per scontata una giornata mite."
+            "value" : "Descrivi la giornata, oppure lascia che Fit Check scelga dal tuo armadio in base al meteo attuale."
           }
         }
       }
@@ -233,18 +217,34 @@
         }
       }
     },
-    "Dinner with friends, a bit chilly…" : {
+    "Dressy" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Dinner with friends, a bit chilly…"
+            "value" : "Dressy"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cena con amici, un po' freddo…"
+            "value" : "Elegante"
+          }
+        }
+      }
+    },
+    "Drinks, summer outfit…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drinks, summer outfit…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aperitivo, outfit estivo…"
           }
         }
       }
@@ -281,18 +281,18 @@
         }
       }
     },
-    "How much look" : {
+    "Hike" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "How much look"
+            "value" : "Hike"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Quanto look"
+            "value" : "Trekking"
           }
         }
       }
@@ -425,6 +425,22 @@
         }
       }
     },
+    "Ready for a Fit Check?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ready for a Fit Check?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pronto per un Fit Check?"
+          }
+        }
+      }
+    },
     "Remove Outfit" : {
       "localizations" : {
         "en" : {
@@ -549,6 +565,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Salta"
+          }
+        }
+      }
+    },
+    "Snow" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Snow"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Neve"
           }
         }
       }
@@ -693,22 +725,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Meteo"
-          }
-        }
-      }
-    },
-    "What are you dressing for?" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "What are you dressing for?"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Per cosa ti vesti?"
           }
         }
       }

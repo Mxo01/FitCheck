@@ -1,16 +1,16 @@
 import SwiftUI
 
-/// The empty state: nothing generated yet. Asks what the day is for, offers
-/// four shortcuts, and anchors on the Apple Intelligence "Style Me" button.
+/// The empty state: nothing generated yet. Explains what to do, offers eight
+/// examples that only fill the field, and anchors on the Apple Intelligence
+/// "Style Me" button — one action, the button.
 struct ComposerView: View {
     @FocusState.Binding var isFocused: Bool
     let onGenerate: (String?) -> Void
 
     @Environment(AppState.self) private var app
-    @Environment(UserSettings.self) private var settings
-    @Environment(WeatherService.self) private var weather
     @Environment(\.theme) private var theme
     @Environment(\.localization) private var l
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// How tall the scroll view actually is, so the anchored layout still
     /// centres itself on a screen with room to spare.
@@ -26,8 +26,6 @@ struct ComposerView: View {
     @ScaledMetric(relativeTo: .subheadline) private var subtitleSize: CGFloat = 15
     /// 17pt at the default setting, body's own size.
     @ScaledMetric(relativeTo: .body) private var fieldSize: CGFloat = 17
-    /// The "How much look" caption, 12pt at the default setting.
-    @ScaledMetric(relativeTo: .caption) private var captionSize: CGFloat = 12
 
     /// Room left under the last chip once the column scrolls, on top of the
     /// inset the platform gives the tab bar. It exists because that inset says
@@ -44,25 +42,53 @@ struct ComposerView: View {
     /// scales to ~73.4pt on the body curve (a 2.8235 ratio on this OS), which
     /// leaves ~8pt between the last chip and the pill. It read 24pt first, ~67.7
     /// there — 2.7pt of air, too tight to read as deliberate — and 16pt before
-    /// that, ~45pt, which is what left the scope chips behind the bar in the
+    /// that, ~45pt, which is what left the last chips behind the bar in the
     /// AX5 composer capture. The condition above is what keeps the change
     /// invisible at the default size, where the column fits and none of this
     /// applies.
     @ScaledMetric(relativeTo: .body) private var bottomClearance: CGFloat = 26
 
-    /// The four openers, in the interface language. Each one is both the chip
-    /// and the ask it writes into the field, so an Italian screen asks in
-    /// Italian instead of pasting an English phrase into an Italian request.
+    /// The eight examples, in the interface language. Each one is both the chip
+    /// and the ask it writes into the field, so an Italian screen offers an
+    /// Italian phrase instead of pasting English into an Italian request.
     private var shortcuts: [String] {
         [
             l("Dinner out", table: "Home"),
             l("Office day", table: "Home"),
             l("Rain", table: "Home"),
-            l("Gym", table: "Home")
+            l("Gym", table: "Home"),
+            l("Hike", table: "Home"),
+            l("Snow", table: "Home"),
+            l("Beach", table: "Home"),
+            l("Dressy", table: "Home")
         ]
     }
 
     var body: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            // The column is far taller than the screen at these sizes, so the
+            // ask row at the end of it sat below the fold — behind the floating
+            // tab bar, with neither the field nor the button reachable at first
+            // paint. Insetting it into the bottom safe area pins it above the
+            // tab bar while the headline, the sentence and the chips keep
+            // scrolling above it.
+            scrollColumn(showsAskRow: false)
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    askRow
+                        .padding(.top, 12)
+                        .padding(.bottom, 8)
+                }
+        } else {
+            scrollColumn(showsAskRow: true)
+        }
+    }
+
+    /// The scrolling column, with or without the ask row inside it. One
+    /// definition for both layouts: at the default sizes the row keeps its
+    /// place under the sentence, at the accessibility sizes it moves to the
+    /// safe-area inset and only the copy and the chips scroll.
+    @ViewBuilder
+    private func scrollColumn(showsAskRow: Bool) -> some View {
         @Bindable var app = app
 
         // Home's other states already scroll; this one did not, and it is the
@@ -80,75 +106,29 @@ struct ComposerView: View {
 
                 VStack(alignment: .leading, spacing: 18) {
                     VStack(alignment: .leading, spacing: 7) {
-                        Text(l("What are you dressing for?", table: "Home"))
+                        Text(l("Ready for a Fit Check?", table: "Home"))
                             .font(.system(size: headlineSize, weight: .bold))
                             .foregroundStyle(theme.foreground)
                             .fixedSize(horizontal: false, vertical: true)
 
-                        Text(subtitle)
+                        Text(l("Describe the day, or let Fit Check pick from your closet for the current weather.", table: "Home"))
                             .font(.system(size: subtitleSize))
                             .lineSpacing(2)
                             .foregroundStyle(theme.foregroundSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
-                    // Ask field. Height comes from the content — an earlier
-                    // `Spacer(minLength:)` in here absorbed all the slack the
-                    // parent's Spacers offered and grew the card to half the
-                    // screen.
-                    //
-                    // Centre-aligned, not bottom: with the field down to a single
-                    // row the text sat on the button's baseline instead of level
-                    // with it.
-                    HStack(alignment: .center, spacing: 10) {
-                        TextField(l("Dinner with friends, a bit chilly…", table: "Home"), text: $app.query, axis: .vertical)
-                            .font(.system(size: fieldSize))
-                            .foregroundStyle(theme.foreground)
-                            .lineLimit(1...3)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .focused($isFocused)
-                            .submitLabel(.go)
-                            .onSubmit(submit)
-
-                        StyleMeButton(action: submit)
-                    }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .glassEffect(.regular, in: .rect(cornerRadius: 22))
-
-                    // How much look the ask is for. The same two words as the
-                    // Settings row, writing the same stored preference, drawn with
-                    // the chips the row underneath already uses: the choice shapes
-                    // the request, so it belongs next to the field, not one screen
-                    // away.
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(l("How much look", table: "Home"))
-                            .textCase(.uppercase)
-                            .font(.system(size: captionSize))
-                            .foregroundStyle(theme.foregroundTertiary)
-
-                        // Side by side until the two chips stop fitting, then one
-                        // under the other. Two words the width of "Completo"
-                        // cannot share a row at the accessibility sizes, and an
-                        // `HStack` truncates a chip rather than wrapping it.
-                        // `ViewThatFits` measures and chooses, so there is no
-                        // width threshold in the code to keep in step with the
-                        // text sizes.
-                        ViewThatFits(in: .horizontal) {
-                            HStack(spacing: 7) { scopeChips }
-                            VStack(alignment: .leading, spacing: 7) { scopeChips }
-                        }
+                    if showsAskRow {
+                        askRow
                     }
 
-                    // Shortcut chips
+                    // Examples, not commands: a tap fills the field so the ask
+                    // can be edited before it is sent, and leaves focus and
+                    // generation to the field and the button.
                     FlowLayout(spacing: 7) {
                         ForEach(shortcuts, id: \.self) { shortcut in
                             FilterChip(label: shortcut) {
-                                isFocused = false
                                 app.query = shortcut
-                                onGenerate(shortcut)
                             }
                         }
                     }
@@ -156,6 +136,14 @@ struct ComposerView: View {
 
                 Spacer(minLength: 0)
             }
+            // The field card and the chips cast light outside their own frame.
+            // A scroll view clips to its bounds, which cut those haloes into a
+            // hard edge near the screen margin; the padding gives them room and
+            // the negative inset on the scroll view puts the layout back where
+            // it was. Same treatment as `HomeView.resultLayout`. It sits before
+            // the `minHeight`, which only reads height, so the measured column
+            // and the viewport still compare like for like.
+            .padding(.horizontal, 16)
             .frame(minHeight: viewportHeight)
             // Measured before the clearance below, so the clearance can decide
             // itself without feeding its own height back into the condition.
@@ -170,6 +158,11 @@ struct ComposerView: View {
         // trying to scroll.
         .scrollIndicators(isOverflowing ? .automatic : .hidden)
         .scrollBounceBehavior(isOverflowing ? .always : .basedOnSize, axes: .vertical)
+        // Widens the scroll view by 16pt a side into HomeView's own margin, so
+        // the haloes have somewhere to draw before the clip; horizontal only,
+        // so the height this measures — and what `minHeight` compares against —
+        // is exactly the visible viewport.
+        .padding(.horizontal, -16)
         .onGeometryChange(for: CGFloat.self) { proxy in
             proxy.size.height
         } action: { viewportHeight = $0 }
@@ -183,35 +176,35 @@ struct ComposerView: View {
         viewportHeight > 0 && contentHeight > viewportHeight
     }
 
-    /// The scope chips, drawn once for both of the rows `ViewThatFits` measures.
-    @ViewBuilder
-    private var scopeChips: some View {
-        ForEach(UserSettings.LookScope.allCases) { scope in
-            FilterChip(
-                label: scope.label(l),
-                isSelected: settings.lookScope == scope
-            ) {
-                settings.lookScope = scope
-            }
-        }
-    }
+    /// The ask field and its button, drawn once for both layouts: in the column
+    /// at the default sizes, in the bottom safe-area inset at the accessibility
+    /// ones.
+    private var askRow: some View {
+        @Bindable var app = app
 
-    /// Only promises a forecast when one is actually coming — after a failure
-    /// "once the weather loads" is a lie the user waits on.
-    private var subtitle: String {
-        if let snapshot = weather.snapshot {
-            // The condition is a provider's word, resolved into the screen's
-            // language at the point it is shown; the sentence around it is the
-            // catalog's.
-            return l(
-                "Describe the day, or let Fit Check pick from your closet for \(Int(snapshot.temperature.rounded()))°C and \(snapshot.conditionLabel(l).lowercased()) skies.",
-                table: "Home"
-            )
+        // Ask field. Height comes from the content — an earlier
+        // `Spacer(minLength:)` in here absorbed all the slack the parent's
+        // Spacers offered and grew the card to half the screen.
+        //
+        // Centre-aligned, not bottom: with the field down to a single row the
+        // text sat on the button's baseline instead of level with it.
+        return HStack(alignment: .center, spacing: 10) {
+            TextField(l("Drinks, summer outfit…", table: "Home"), text: $app.query, axis: .vertical)
+                .font(.system(size: fieldSize))
+                .foregroundStyle(theme.foreground)
+                .lineLimit(1...3)
+                .fixedSize(horizontal: false, vertical: true)
+                .focused($isFocused)
+                .submitLabel(.go)
+                .onSubmit(submit)
+
+            StyleMeButton(action: submit)
         }
-        if weather.isLoading {
-            return l("Describe the day, or let Fit Check pick from your closet once the weather loads.", table: "Home")
-        }
-        return l("Describe the day, or let Fit Check pick from your closet. Local conditions aren't available, so it'll assume a mild day.", table: "Home")
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .glassEffect(.regular, in: .rect(cornerRadius: 22))
     }
 
     private func submit() {

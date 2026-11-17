@@ -59,6 +59,53 @@ final class HomeUITests: XCTestCase {
         capture("12-outfit-collage")
     }
 
+    /// The examples are shortcuts into the field, not a second way to generate:
+    /// a chip fills the ask and leaves the one action — the button — for the
+    /// wearer. This needs the empty store, where a generation can only land on
+    /// the no-match state, so the absence of that state is evidence nothing ran.
+    /// The class seeds a closet for its other tests, hence the relaunch.
+    func testChipFillsTheFieldWithoutGenerating() {
+        app.terminate()
+        app = XCUIApplication()
+        app.launchArguments = ["-uiTesting"]
+        app.launch()
+
+        XCTAssertTrue(
+            app.staticTexts["Ready for a Fit Check?"].waitForExistence(timeout: 10),
+            "The composer should be the first screen"
+        )
+
+        let chip = app.buttons["Office day"]
+        XCTAssertTrue(chip.waitForExistence(timeout: 5), "The example chips should be on screen")
+        chip.tap()
+
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "The composer field should exist")
+        let filled = field.value as? String ?? ""
+        XCTAssertTrue(
+            filled.contains("Office day"),
+            "A chip must fill the field with its own phrase, got \"\(filled)\""
+        )
+
+        XCTAssertTrue(
+            app.staticTexts["Ready for a Fit Check?"].exists,
+            "Filling the field must keep the composer on screen"
+        )
+        XCTAssertTrue(
+            app.buttons["Style Me"].exists,
+            "The button must stay the one action that generates"
+        )
+
+        XCTAssertFalse(
+            app.staticTexts["No full look for today"].exists,
+            "Tapping a chip must not generate a look"
+        )
+        XCTAssertFalse(
+            app.buttons["Skip"].exists,
+            "A generated look would offer Skip, so a chip must not produce one"
+        )
+    }
+
     /// The two actions have to line up, and eyeballing them has already been
     /// wrong twice: `.buttonStyle(.glass)` pads whatever it is handed, so a
     /// height set on the label inside comes out as that height *plus* the
