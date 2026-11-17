@@ -167,6 +167,12 @@ struct GarmentClassifier {
     /// one prompt. On iOS 26 — the deployment target — the enriched text
     /// evidence is the whole prompt, which is why every measurement above has
     /// to stand on its own.
+    ///
+    /// The attachment is behind `#if compiler(>=6.4)` because `Attachment` and
+    /// `ImageAttachmentContent` arrive with the iOS 27 SDK, and Swift has no
+    /// way to test for an SDK version. CI runs Xcode 26.6 with the iOS 26 SDK,
+    /// where those names do not exist, so the guarded branch is not compiled
+    /// there at all; Xcode 27 ships Swift 6.4, so the device path keeps it.
     private static func describe(
         _ evidence: GarmentEvidence,
         cutout: UIImage,
@@ -178,6 +184,7 @@ struct GarmentClassifier {
         // people photographing the same jumper should agree.
         let options = GenerationOptions(temperature: 0.3)
 
+        #if compiler(>=6.4)
         if #available(iOS 27, *), let cgImage = cutout.cgImage {
             let prompt: Prompt = Prompt {
                 text
@@ -189,6 +196,7 @@ struct GarmentClassifier {
                 options: options
             ).content
         }
+        #endif
 
         return try await session.respond(
             to: text,
