@@ -546,71 +546,246 @@ struct ClassifierPromptTests {
         #expect(difference.second.contains("in English"), "the differing line does not name English")
     }
 
-    // MARK: The evidence
+    // MARK: The vocabulary
 
-    /// One capture's evidence: what Vision saw and what the segmenter sampled.
-    struct EvidenceReading: Sendable, CustomStringConvertible {
+    /// One enum whose values the guides pin, and the block its entries live in.
+    ///
+    /// Every value is read from `allCases` rather than listed here: a new
+    /// category has to arrive defined, and a list copied into the test would
+    /// wave it through.
+    struct VocabularyReading: Sendable, CustomStringConvertible {
         let label: String
-        let labels: [String]
-        let swatches: [String]
+        let title: String
+        let rawValues: [String]
 
         var description: String { label }
     }
 
-    /// The four states a capture can be in. The two empty halves matter most: a
-    /// classifier that recognised nothing and a segmenter that sampled nothing
-    /// are the edges of this prompt.
-    private static let evidences = [
-        EvidenceReading(label: "nothing at all", labels: [], swatches: []),
-        EvidenceReading(label: "labels only", labels: ["cardigan", "knitwear"], swatches: []),
-        EvidenceReading(label: "swatches only", labels: [], swatches: ["#1B2A44", "#E8E2D6"]),
-        EvidenceReading(label: "labels and swatches", labels: ["trench coat"], swatches: ["#6B6B5A"]),
+    private static let vocabularies = [
+        VocabularyReading(
+            label: "categories",
+            title: "category",
+            rawValues: ClothingCategory.allCases.map(\.rawValue)
+        ),
+        VocabularyReading(
+            label: "body areas",
+            title: "bodyArea",
+            rawValues: BodyArea.allCases.map(\.rawValue)
+        ),
+        VocabularyReading(
+            label: "roles",
+            title: "role",
+            rawValues: GarmentRole.allCases.map(\.rawValue)
+        ),
     ]
 
-    /// The two lines the evidence block always writes, and what a missing
-    /// reading says in place of a dangling header.
-    private enum Evidence {
-        static let labelHeader = "Image classifier labels"
-        static let swatchHeader = "Dominant colours"
-        static let noLabels = "Image classifier labels: none — the classifier recognised nothing."
-        static let noSwatches = "Dominant colours: none could be sampled."
-        static let separator = ", "
+    /// The bullet an entry starts with, and the separator between a raw value
+    /// and its meaning. The model copies the value, so both are pinned.
+    private static let entryPrefix = "• "
+    private static let definitionSeparator = ": "
+
+    /// A value the model can emit but cannot read a meaning into is a guess the
+    /// review screen has to undo, so every pinned value carries its definition.
+    @Test("Every value the guides pin is defined in the vocabulary", arguments: Self.vocabularies)
+    func vocabularyDefinesEveryValue(reading: VocabularyReading) throws {
+        let testSubject = GarmentClassifier.self
+        let lines = Probe.lines(of: testSubject.vocabulary)
+
+        try #require(lines.contains(reading.title), "\(reading.label): the block has no title")
+
+        for rawValue in reading.rawValues {
+            let opening = "\(Self.entryPrefix)\(rawValue)\(Self.definitionSeparator)"
+            let entry = try #require(
+                lines.first(where: { $0.hasPrefix(opening) }),
+                "\(reading.label): \(rawValue) has no entry in the vocabulary"
+            )
+            let definition = String(entry.dropFirst(opening.count))
+            #expect(!definition.isEmpty, "\(reading.label): \(rawValue) has no definition")
+        }
     }
 
-    @Test("The evidence block says what was found, and names what was not", arguments: Self.evidences)
-    func evidenceBlockNamesWhatIsMissing(reading: EvidenceReading) throws {
+    /// The other direction: an entry for a value no guide can emit would
+    /// invite an answer the app cannot store. Counting is enough — every
+    /// pinned value is already proven to have one above.
+    @Test("The vocabulary defines exactly the pinned values and nothing else")
+    func vocabularyDefinesNothingElse() {
+        let testSubject = GarmentClassifier.self
+        let entries = Probe.lines(of: testSubject.vocabulary).filter { $0.hasPrefix(Self.entryPrefix) }
+
+        let pinned = ClothingCategory.allCases.count + BodyArea.allCases.count + GarmentRole.allCases.count
+        #expect(
+            entries.count == pinned,
+            "the vocabulary has \(entries.count) entries for \(pinned) pinned values"
+        )
+    }
+
+    // MARK: The evidence
+
+    /// One piece of evidence and the line the prompt has to render from it.
+    struct EvidenceReading: Sendable, CustomStringConvertible {
+        let label: String
+        let evidence: GarmentEvidence
+        let expectedLine: String
+
+        var description: String { label }
+    }
+
+    /// The three lines the evidence block always writes, in order, and what a
+    /// missing reading says in place of a dangling header.
+    private enum Evidence {
+        static let labelHeader = "Image classifier labels"
+        static let colourHeader = "Dominant colours"
+        static let shapeHeader = "Cut-out shape"
+
+        static let noLabels = "Image classifier labels: none — the classifier recognised nothing."
+        static let noColours = "Dominant colours: none could be sampled."
+        static let noShape = "Cut-out shape: not measurable — judge the silhouette from the labels."
+    }
+
+    /// Labels arrive from Vision with the confidence attached: "coat 73%" says
+    /// which reading to prefer without the prompt deciding anything.
+    private static let labelReadings = [
+        EvidenceReading(
+            label: "one confident label",
+            evidence: GarmentEvidence(
+                labels: [LabelConfidence(identifier: "coat", confidence: 0.73)],
+                colours: [],
+                aspectRatio: nil
+            ),
+            expectedLine: "Image classifier labels, most confident first: coat 73%"
+        ),
+        EvidenceReading(
+            label: "a confident reading beside a weak one",
+            evidence: GarmentEvidence(
+                labels: [
+                    LabelConfidence(identifier: "coat", confidence: 0.73),
+                    LabelConfidence(identifier: "wool", confidence: 0.041),
+                ],
+                colours: [],
+                aspectRatio: nil
+            ),
+            expectedLine: "Image classifier labels, most confident first: coat 73%, wool 4%"
+        ),
+        EvidenceReading(
+            label: "a confidence that rounds up",
+            evidence: GarmentEvidence(
+                labels: [LabelConfidence(identifier: "knitwear", confidence: 0.047)],
+                colours: [],
+                aspectRatio: nil
+            ),
+            expectedLine: "Image classifier labels, most confident first: knitwear 5%"
+        ),
+    ]
+
+    @Test("A label is written with the confidence Vision gave it", arguments: Self.labelReadings)
+    func labelsCarryTheirConfidence(reading: EvidenceReading) {
         let testSubject = GarmentClassifier.self
 
-        let prompt = testSubject.prompt(labels: reading.labels, swatches: reading.swatches)
-        let lines = Probe.lines(of: prompt)
+        let lines = Probe.lines(of: testSubject.prompt(for: reading.evidence))
+        let labels = lines.first(where: { $0.hasPrefix(Evidence.labelHeader) }) ?? "nothing"
 
-        try #require(lines.count == 2, "the evidence block is no longer two lines: \(prompt)")
-        #expect(lines[0].hasPrefix(Evidence.labelHeader), "\(reading.label): the labels lost their header")
-        #expect(lines[1].hasPrefix(Evidence.swatchHeader), "\(reading.label): the colours lost their header")
+        #expect(lines.contains(reading.expectedLine), "\(reading.label): the labels read \(labels)")
+    }
 
-        if reading.labels.isEmpty {
-            #expect(
-                lines[0] == Evidence.noLabels,
-                "\(reading.label): a missing reading left a dangling header: \(lines[0])"
-            )
-        } else {
-            #expect(
-                lines[0].hasSuffix(reading.labels.joined(separator: Evidence.separator)),
-                "\(reading.label): the labels were not passed through: \(lines[0])"
-            )
-        }
+    /// A colour is a measurement with a share, because the share is what says
+    /// whether it is the garment's own colour or a highlight.
+    private static let colourReadings = [
+        EvidenceReading(
+            label: "one colour",
+            evidence: GarmentEvidence(
+                labels: [],
+                colours: [ColourShare(hex: "#3A4A78", share: 0.61)],
+                aspectRatio: nil
+            ),
+            expectedLine: "Dominant colours, most of the garment first: #3A4A78 61% of the visible area"
+        ),
+        EvidenceReading(
+            label: "a garment colour beside a highlight",
+            evidence: GarmentEvidence(
+                labels: [],
+                colours: [
+                    ColourShare(hex: "#3A4A78", share: 0.61),
+                    ColourShare(hex: "#F4F1EA", share: 0.03),
+                ],
+                aspectRatio: nil
+            ),
+            expectedLine: """
+            Dominant colours, most of the garment first: #3A4A78 61% of the visible area, \
+            #F4F1EA 3% of the visible area
+            """
+        ),
+    ]
 
-        if reading.swatches.isEmpty {
-            #expect(
-                lines[1] == Evidence.noSwatches,
-                "\(reading.label): a missing reading left a dangling header: \(lines[1])"
-            )
-        } else {
-            #expect(
-                lines[1].hasSuffix(reading.swatches.joined(separator: Evidence.separator)),
-                "\(reading.label): the colours were not passed through: \(lines[1])"
-            )
-        }
+    @Test("A dominant colour is written with its share of the garment", arguments: Self.colourReadings)
+    func coloursCarryTheirShare(reading: EvidenceReading) {
+        let testSubject = GarmentClassifier.self
+
+        let lines = Probe.lines(of: testSubject.prompt(for: reading.evidence))
+        let colours = lines.first(where: { $0.hasPrefix(Evidence.colourHeader) }) ?? "nothing"
+
+        #expect(lines.contains(reading.expectedLine), "\(reading.label): the colours read \(colours)")
+    }
+
+    /// A capture's proportions, and the words the model has to judge them from:
+    /// a bare ratio leaves it guessing whether it is looking at a tall garment
+    /// or a wide one.
+    struct ShapeReading: Sendable, CustomStringConvertible {
+        let label: String
+        let aspectRatio: Double?
+        let expectedLine: String
+
+        var description: String { label }
+    }
+
+    private static let shapeReadings = [
+        ShapeReading(
+            label: "taller than wide",
+            aspectRatio: 0.52,
+            expectedLine: "Cut-out shape: 0.52 width ÷ height, so taller than wide."
+        ),
+        ShapeReading(
+            label: "wider than tall",
+            aspectRatio: 1.8,
+            expectedLine: "Cut-out shape: 1.80 width ÷ height, so wider than tall."
+        ),
+        ShapeReading(
+            label: "square",
+            aspectRatio: 1,
+            expectedLine: "Cut-out shape: 1.00 width ÷ height, so about square."
+        ),
+        ShapeReading(
+            label: "not measurable",
+            aspectRatio: nil,
+            expectedLine: Evidence.noShape
+        ),
+    ]
+
+    @Test("The cut-out's proportions are said in words", arguments: Self.shapeReadings)
+    func shapeIsSaidInWords(reading: ShapeReading) {
+        let testSubject = GarmentClassifier.self
+        let evidence = GarmentEvidence(labels: [], colours: [], aspectRatio: reading.aspectRatio)
+
+        let lines = Probe.lines(of: testSubject.prompt(for: evidence))
+        let shape = lines.first(where: { $0.hasPrefix(Evidence.shapeHeader) }) ?? "nothing"
+
+        #expect(lines.contains(reading.expectedLine), "\(reading.label): the shape reads \(shape)")
+    }
+
+    /// The edge of this prompt: a classifier that recognised nothing, a
+    /// segmenter that sampled nothing and a cut-out that could not be read.
+    /// Each says so, rather than leaving the model a header with nothing under
+    /// it.
+    @Test("An empty capture says what is missing instead of leaving a header bare")
+    func emptyEvidenceNamesWhatIsMissing() {
+        let testSubject = GarmentClassifier.self
+        let evidence = GarmentEvidence(labels: [], colours: [], aspectRatio: nil)
+
+        let lines = Probe.lines(of: testSubject.prompt(for: evidence))
+
+        #expect(
+            lines == [Evidence.noLabels, Evidence.noColours, Evidence.noShape],
+            "an empty capture rendered \(lines)"
+        )
     }
 }
 
@@ -622,7 +797,7 @@ struct ClassifierPromptTests {
 // device carrying the model. Reading an answer is not prompt work either, and
 // it belongs to whichever shard owns that half of `GarmentClassifier`.
 //
-// Nothing in the prompting is left uncalled now: `instructions(language:)` and
-// `prompt(labels:swatches:)` are pure and internal, and the private
+// Nothing in the prompting is left uncalled now: `instructions(language:)`,
+// `vocabulary` and `prompt(for:)` are pure and internal, and the private
 // `answerLanguage(_:)` is read through the instructions the suite above
 // renders.

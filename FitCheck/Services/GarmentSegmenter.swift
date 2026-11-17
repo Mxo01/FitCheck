@@ -31,6 +31,17 @@ enum SegmentationError: LocalizedError {
     }
 }
 
+/// One colour the segmenter measured, and how much of the garment it covers.
+///
+/// A share rather than a word: `#3A4A78` at 61% and `#F4F1EA` at 3% say the
+/// indigo is the garment's own colour and the near-white is a highlight. What
+/// the colour is *called* stays the model's judgement.
+struct ColourShare: Equatable, Sendable {
+    let hex: String
+    /// 0...1 of the cut-out's opaque pixels.
+    let share: Double
+}
+
 /// Lifts a garment off its background using Vision's foreground instance
 /// mask, then samples the cut-out for its dominant colours as raw values.
 ///
@@ -152,14 +163,15 @@ struct GarmentSegmenter {
         return context.createCGImage(oriented, from: oriented.extent)
     }
 
-    /// The most prominent colours in the cut-out, as hex strings.
+    /// The most prominent colours in the cut-out, with the share of the
+    /// garment's visible area each covers.
     ///
     /// This measures the image and stops there: turning `#3A4A78` into
     /// "Indigo" is a judgement, and judgements belong to the model. An earlier
     /// version matched each pixel against a fixed list of nineteen colour
     /// names here, which meant the app decided what a colour was called before
     /// anything had looked at the garment.
-    static func dominantSwatches(in image: UIImage, limit: Int = 3) -> [String] {
+    static func colourShares(in image: UIImage, limit: Int = 3) -> [ColourShare] {
         guard let cgImage = image.cgImage else { return [] }
         let ciImage = CIImage(cgImage: cgImage)
 
@@ -169,7 +181,6 @@ struct GarmentSegmenter {
 
         // Bucket into a coarse 6×6×6 cube so near-identical pixels group, then
         // report each bucket's true average rather than the bucket's centre.
-        struct Bin { var red = 0.0, green = 0.0, blue = 0.0, count = 0 }
         var bins: [Int: Bin] = [:]
 
         for pixel in buffer where pixel.alpha > 0.5 {
@@ -183,6 +194,12 @@ struct GarmentSegmenter {
             bins[key] = bin
         }
 
+        // Transparency is not garment: the denominator is the same opaque
+        // pixels the bins counted, so the shares of the reported colours are a
+        // fraction of what is visible.
+        let visible = bins.values.reduce(0) { $0 + $1.count }
+        guard visible > 0 else { return [] }
+
         return bins
             .values
             .sorted { $0.count > $1.count }
@@ -191,9 +208,24 @@ struct GarmentSegmenter {
                 let channel = { (total: Double) in
                     Int((total / Double(bin.count) * 255).rounded())
                 }
-                return String(format: "#%02X%02X%02X",
-                              channel(bin.red), channel(bin.green), channel(bin.blue))
+                return ColourShare(
+                    hex: String(format: "#%02X%02X%02X",
+                                channel(bin.red), channel(bin.green), channel(bin.blue)),
+                    share: Double(bin.count) / Double(visible)
+                )
             }
+    }
+
+    /// The most prominent colours in the cut-out, as hex strings.
+    ///
+    /// The share is measured by `colourShares`; this drops it for callers that
+    /// only list the values.
+    static func dominantSwatches(in image: UIImage, limit: Int = 3) -> [String] {
+        colourShares(in: image, limit: limit).map(\.hex)
+    }
+
+    private struct Bin {
+        var red = 0.0, green = 0.0, blue = 0.0, count = 0
     }
 
     private struct Pixel {

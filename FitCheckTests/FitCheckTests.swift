@@ -760,6 +760,23 @@ struct GarmentDescriptionTests {
         }
     }
 
+    /// Two regions side by side, so a share reads as the fraction of the
+    /// garment one colour covers. `leftFraction` of the width goes to `left`.
+    private func split(
+        _ left: UIColor,
+        _ right: UIColor,
+        leftFraction: CGFloat,
+        side: CGFloat = 64
+    ) -> UIImage {
+        UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { context in
+            let boundary = side * leftFraction
+            left.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: boundary, height: side))
+            right.setFill()
+            context.fill(CGRect(x: boundary, y: 0, width: side - boundary, height: side))
+        }
+    }
+
     /// Colours leave the segmenter as measurements. Naming them is the model's
     /// job, so what comes out here has to be a value, not a word.
     @Test("Sampling a garment yields hex values, not colour names")
@@ -771,6 +788,80 @@ struct GarmentDescriptionTests {
             #expect(swatch.hasPrefix("#"))
             #expect(swatch.count == 7)
         }
+    }
+
+    /// The share is what separates the garment's own colour from a highlight or
+    /// a shadow, so it is a fraction of the visible pixels: three quarters of
+    /// the image in one colour has to read as three quarters.
+    @Test("Each measured colour carries the share of the garment it covers")
+    func sharesAreFractionsOfTheGarment() {
+        let testSubject = GarmentSegmenter.self
+
+        let shares = testSubject.colourShares(in: split(.red, .blue, leftFraction: 0.75))
+
+        #expect(shares.count >= 2, "two colours rendered \(shares.count) share(s)")
+        for share in shares {
+            #expect(share.hex.hasPrefix("#"), "\(share.hex) is not a hex value")
+            #expect(share.hex.count == 7, "\(share.hex) is not a full hex value")
+        }
+
+        let total = shares.reduce(0) { $0 + $1.share }
+        #expect(abs(total - 1) < 0.05, "the shares add up to \(total), not the visible area")
+
+        if let leading = shares.first {
+            #expect(
+                abs(leading.share - 0.75) < 0.06,
+                "the colour that fills three quarters measured \(leading.share)"
+            )
+        }
+    }
+
+    /// Transparency is the surface the garment was laid on, not part of it: a
+    /// cut-out is mostly transparent, and counting its clear pixels among the
+    /// garment's would report every colour as a fraction of the frame.
+    @Test("Transparent pixels are left out of the share")
+    func transparentPixelsAreNotGarment() throws {
+        let testSubject = GarmentSegmenter.self
+
+        let shares = testSubject.colourShares(in: split(.red, .clear, leftFraction: 0.5))
+
+        let leading = try #require(shares.first, "an opaque half produced no colour")
+        #expect(
+            leading.share > 0.9,
+            "the opaque half is \(leading.share) of the visible area, so the clear half was counted"
+        )
+        let total = shares.reduce(0) { $0 + $1.share }
+        #expect(abs(total - 1) < 0.05, "the shares add up to \(total), not the visible area")
+    }
+
+    /// `dominantSwatches` is the same measurement without the shares: the two
+    /// cannot drift into different answers about the garment's colour.
+    @Test("The swatch list is the measured colours, in the same order")
+    func swatchesAreTheMeasuredColours() {
+        let testSubject = GarmentSegmenter.self
+        let image = split(.red, .blue, leftFraction: 0.75)
+
+        let swatches = testSubject.dominantSwatches(in: image)
+        let shares = testSubject.colourShares(in: image)
+
+        #expect(swatches == shares.map(\.hex), "the swatches and the measured colours disagree")
+    }
+
+    /// The limit is a cap, not a promise: a garment asked for one colour reports
+    /// the one that covers most of it.
+    @Test("The limit caps the colours reported, most of the garment first")
+    func limitKeepsTheLargestColour() {
+        let testSubject = GarmentSegmenter.self
+        let image = split(.red, .blue, leftFraction: 0.75)
+
+        let capped = testSubject.colourShares(in: image, limit: 1)
+        let measured = testSubject.colourShares(in: image)
+
+        #expect(capped.count == 1, "a limit of one reported \(capped.count) colours")
+        #expect(
+            capped.map(\.hex) == measured.prefix(1).map(\.hex),
+            "the cap did not keep the colour covering most of the garment"
+        )
     }
 
     @Test("A flat colour is reported as itself")
