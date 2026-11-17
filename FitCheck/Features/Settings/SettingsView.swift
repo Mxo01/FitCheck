@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import UniformTypeIdentifiers
 
 /// Appearance, language, notifications, AI tuning, and the data/privacy block.
 struct SettingsView: View {
@@ -14,6 +15,9 @@ struct SettingsView: View {
     /// The archive waiting to be handed on, presented in the share sheet.
     @State private var exported: ExportedArchive?
 
+    /// Whether the file picker for a closet ZIP is up.
+    @State private var isChoosingArchive = false
+
     /// 17pt at the default setting: the title of a preference block, set at
     /// body's size inside its card.
     @ScaledMetric(relativeTo: .body) private var rowTitleSize: CGFloat = 17
@@ -21,8 +25,9 @@ struct SettingsView: View {
     @ScaledMetric(relativeTo: .subheadline) private var valueSize: CGFloat = 15
     /// 12pt, the three words under the cold-sensitivity slider.
     @ScaledMetric(relativeTo: .caption) private var scaleSize: CGFloat = 12
-    /// 14pt, the export row's download arrow. It is drawn in the line of a
-    /// 15pt label rather than into a frame of its own, so it grows with it.
+    /// 14pt, the arrows on the export and import rows. Each is drawn in the
+    /// line of a 15pt label rather than into a frame of its own, so it grows
+    /// with it.
     @ScaledMetric(relativeTo: .footnote) private var exportGlyphSize: CGFloat = 14
     /// 13pt, the privacy paragraph at the foot of the screen.
     @ScaledMetric(relativeTo: .footnote) private var footnoteSize: CGFloat = 13
@@ -226,6 +231,20 @@ struct SettingsView: View {
                         }
                         .buttonStyle(.plain)
 
+                        Button { isChoosingArchive = true } label: {
+                            InsetRow(title: l("Import Your Closet", table: "Settings")) {
+                                HStack(spacing: 6) {
+                                    Text(l("ZIP", table: "Settings"))
+                                        .font(.system(size: valueSize))
+                                        .foregroundStyle(theme.foregroundSecondary)
+                                    Image(systemName: "square.and.arrow.up")
+                                        .font(.system(size: exportGlyphSize))
+                                        .foregroundStyle(theme.foregroundTertiary)
+                                }
+                            }
+                        }
+                        .buttonStyle(.plain)
+
                         Button(action: resetHistory) {
                             InsetRow(
                                 title: l("Reset Worn History", table: "Settings"),
@@ -241,7 +260,7 @@ struct SettingsView: View {
 
                     Text(
                         l(
-                            "Photos, garments and history stay on this iPhone. No account, no server. Export writes a ZIP with every garment photo plus a JSON index, and shares it wherever you choose. Only your rounded coordinates leave the device, to read the weather.",
+                            "Photos, garments and history stay on this iPhone. No account, no server. Export writes a ZIP with every garment photo plus a JSON index, and shares it wherever you choose; importing one adds those garments without replacing or deleting anything. Only your rounded coordinates leave the device, to read the weather.",
                             table: "Settings"
                         )
                     )
@@ -259,6 +278,25 @@ struct SettingsView: View {
         .sheet(item: $exported) { archive in
             ShareSheet(items: [archive.url])
                 .presentationDetents([.medium, .large])
+        }
+        .fileImporter(
+            isPresented: $isChoosingArchive,
+            allowedContentTypes: [.zip],
+            allowsMultipleSelection: false
+        ) { result in
+            switch result {
+            case .success(let urls):
+                guard let url = urls.first else { return }
+                importCloset(from: url)
+            case .failure:
+                // The picker's own failure is a report from Files, not
+                // something to pass on to the wearer in another language.
+                app.showToast(
+                    .error,
+                    l("Import failed", table: "Settings"),
+                    l("Fit Check couldn't import that archive. Try again.", table: "Settings")
+                )
+            }
         }
     }
 
@@ -333,6 +371,74 @@ struct SettingsView: View {
                 )
             }
         }
+    }
+
+    /// Reads a chosen archive in, on the wearer's own closet.
+    ///
+    /// The snapshot of what already exists is taken here, on the main actor,
+    /// because it is the only place the models live; everything after it — the
+    /// file read, the unzip, the mapping — runs off the main actor, and only
+    /// the insert comes back.
+    private func importCloset(from url: URL) {
+        app.showToast(
+            .info,
+            l("Reading your closet…", table: "Settings"),
+            l("Checking the archive", table: "Settings")
+        )
+        let existing = items.map { ClosetGarmentKey(name: $0.name, category: $0.category) }
+
+        Task {
+            do {
+                let plan = try await Task.detached(priority: .userInitiated) {
+                    try Self.plan(for: url, existing: existing)
+                }.value
+                let summary = try ClosetImporter.apply(plan, to: context)
+                app.showToast(
+                    .success,
+                    l("Closet imported", table: "Settings"),
+                    summaryLabel(summary)
+                )
+            } catch let error as ClosetImportError {
+                app.showToast(
+                    .error,
+                    l("Import failed", table: "Settings"),
+                    error.message(l)
+                )
+            } catch {
+                // Only the store's own save can land here: the archive's
+                // failures are all `ClosetImportError`.
+                app.showToast(
+                    .error,
+                    l("Import failed", table: "Settings"),
+                    l("Fit Check couldn't import that archive. Try again.", table: "Settings")
+                )
+            }
+        }
+    }
+
+    /// The file picker hands out a URL that only answers while the access it
+    /// grants is held, so the read happens inside it.
+    private nonisolated static func plan(for url: URL, existing: [ClosetGarmentKey]) throws -> ClosetImportPlan {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch {
+            throw ClosetImportError.unreadableArchive
+        }
+        return try ClosetImporter.plan(archive: data, existing: existing)
+    }
+
+    /// "3 added · 1 duplicates · 0 invalid" — the numbers, in the catalog's
+    /// words. Nouns stay uninflected because three counts share the line and
+    /// only one of them can drive a plural rule.
+    private func summaryLabel(_ summary: ClosetImportSummary) -> String {
+        l(
+            "\(summary.imported) added · \(summary.skippedDuplicates) duplicates · \(summary.skippedInvalid) invalid",
+            table: "Settings"
+        )
     }
 
     private func resetHistory() {
