@@ -105,6 +105,22 @@
         }
       }
     },
+    "Marks every piece as worn today." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marks every piece as worn today."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Segna tutti i capi come indossati oggi."
+          }
+        }
+      }
+    },
     "No saved outfits" : {
       "localizations" : {
         "en" : {
@@ -137,6 +153,70 @@
         }
       }
     },
+    "Pieces" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pieces"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Capi"
+          }
+        }
+      }
+    },
+    "Removes this look from your saved outfits. The garments stay in your closet." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removes this look from your saved outfits. The garments stay in your closet."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Rimuove questo look dai salvati. I capi restano nel tuo armadio."
+          }
+        }
+      }
+    },
+    "Saved look" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved look"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Look salvato"
+          }
+        }
+      }
+    },
+    "Shows every piece in this look" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shows every piece in this look"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra ogni capo di questo look"
+          }
+        }
+      }
+    },
     "Tap the heart on a generated look to keep it here." : {
       "localizations" : {
         "en" : {
@@ -165,6 +245,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "L’ho indossato"
+          }
+        }
+      }
+    },
+    "Wore it today" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wore it today"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’ho indossato oggi"
           }
         }
       }
