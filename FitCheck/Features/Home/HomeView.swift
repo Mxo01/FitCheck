@@ -185,8 +185,9 @@ struct HomeHeader: View {
     }
 
     /// The single place the pill is drawn: one control, two positions. The
-    /// capsule is the glass shape and the label is held to one line, so the
-    /// control can never collapse into a circle or hide half its word.
+    /// capsule is the glass shape; its height is a floor, not a cap, and the
+    /// label has no line limit, so a longer label grows or wraps the capsule
+    /// rather than being clipped.
     private var weatherPill: some View {
         Button {
             app.weatherSheetPresented = true

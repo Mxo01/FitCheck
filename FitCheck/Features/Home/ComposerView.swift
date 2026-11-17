@@ -19,6 +19,11 @@ struct ComposerView: View {
     /// decides whether the screen actually scrolls, and therefore whether the
     /// clearance below is owed.
     @State private var contentHeight: CGFloat = 0
+    /// How tall the pinned ask row is, padding included, in the accessibility
+    /// layout. The safe-area inset draws over the scroll view rather than
+    /// shrinking its frame, so this is what `viewportHeight` has to give back to
+    /// reach the room the column actually has.
+    @State private var pinnedAskHeight: CGFloat = 0
 
     /// 30pt at the default setting, large title's own size.
     @ScaledMetric(relativeTo: .largeTitle) private var headlineSize: CGFloat = 30
@@ -77,6 +82,11 @@ struct ComposerView: View {
                     askRow
                         .padding(.top, 12)
                         .padding(.bottom, 8)
+                        // Measured with its padding, because that is the whole
+                        // inset the column loses, not the card alone.
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
+                            pinnedAskHeight = $0
+                        }
                 }
         } else {
             scrollColumn(showsAskRow: true)
@@ -142,9 +152,9 @@ struct ComposerView: View {
             // the negative inset on the scroll view puts the layout back where
             // it was. Same treatment as `HomeView.resultLayout`. It sits before
             // the `minHeight`, which only reads height, so the measured column
-            // and the viewport still compare like for like.
+            // and the usable viewport still compare like for like.
             .padding(.horizontal, 16)
-            .frame(minHeight: viewportHeight)
+            .frame(minHeight: columnViewportHeight)
             // Measured before the clearance below, so the clearance can decide
             // itself without feeding its own height back into the condition.
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
@@ -160,20 +170,31 @@ struct ComposerView: View {
         .scrollBounceBehavior(isOverflowing ? .always : .basedOnSize, axes: .vertical)
         // Widens the scroll view by 16pt a side into HomeView's own margin, so
         // the haloes have somewhere to draw before the clip; horizontal only,
-        // so the height this measures — and what `minHeight` compares against —
-        // is exactly the visible viewport.
+        // so the height this measures is exactly the visible viewport — minus
+        // the pinned card, at the accessibility sizes, is what `minHeight`
+        // compares against.
         .padding(.horizontal, -16)
         .onGeometryChange(for: CGFloat.self) { proxy in
             proxy.size.height
         } action: { viewportHeight = $0 }
     }
 
-    /// True once the column outgrows the viewport, which is the only case that
-    /// owes the bottom clearance and the scroll affordances. `viewportHeight` is
-    /// zero until the first layout pass, so it is excluded rather than treated
-    /// as an overflow.
+    /// The room the column really has. At the accessibility sizes the ask row
+    /// floats over the bottom of the scroll view, so the usable viewport ends
+    /// where that row begins: without the subtraction a column only slightly
+    /// taller than the screen read as fitting, and its last chips sat behind the
+    /// pinned card with no clearance and no scroll affordance. Zero outside that
+    /// layout, where the row lives in the column and this is the plain viewport.
+    private var columnViewportHeight: CGFloat {
+        max(viewportHeight - (dynamicTypeSize.isAccessibilitySize ? pinnedAskHeight : 0), 0)
+    }
+
+    /// True once the column outgrows the room the pinned ask row leaves it,
+    /// which is the only case that owes the bottom clearance and the scroll
+    /// affordances. Both heights are zero until the first layout pass, so the
+    /// viewport is excluded rather than treated as an overflow.
     private var isOverflowing: Bool {
-        viewportHeight > 0 && contentHeight > viewportHeight
+        columnViewportHeight > 0 && contentHeight > columnViewportHeight
     }
 
     /// The ask field and its button, drawn once for both layouts: in the column
