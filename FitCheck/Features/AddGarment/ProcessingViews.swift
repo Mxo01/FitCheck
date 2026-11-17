@@ -422,7 +422,9 @@ struct CaptureErrorView: View {
     /// Whether Vision's cut-out survived, so the fallback keeps it.
     var hasCutout = false
     let onRetake: () -> Void
-    let onKeepOriginal: () -> Void
+    /// Nil when there is nothing to keep — a refused photo is not offered back
+    /// under another name.
+    var onKeepOriginal: (() -> Void)? = nil
     let onCancel: () -> Void
 
     @Environment(\.localization) private var l
@@ -496,7 +498,12 @@ struct CaptureErrorView: View {
     // switched off sends them to fix something that was never wrong.
     private var isModelFailure: Bool { modelReason != nil || code == "ai_unavailable" }
 
+    /// The photo policy said no. It has its own words because it is not a
+    /// failure of the photo's quality and not one the user can retry past.
+    private var isRefusal: Bool { code == PhotoIntake.refusedCode }
+
     private var title: String {
+        if isRefusal { return l("This photo can't be used", table: "AddGarment") }
         if isModelFailure { return l("Couldn't describe the garment", table: "AddGarment") }
         switch code {
         case "capture_failed": return l("Couldn't take the photo", table: "AddGarment")
@@ -513,6 +520,9 @@ struct CaptureErrorView: View {
         // this screen used to show. The model layer owns the one sentence for
         // `.failed`; the availability cases and the bare `ai_unavailable` code
         // share this screen's sentence, and the tips below carry the detail.
+        if isRefusal {
+            return l("Fit Check doesn't add photos with sexual content or graphic violence. Nothing was saved, and the photo wasn't kept.", table: "AddGarment")
+        }
         if let modelReason, case .failed = modelReason {
             return modelReason.message(l)
         }
@@ -530,6 +540,12 @@ struct CaptureErrorView: View {
     }
 
     private var tips: [String] {
+        if isRefusal {
+            return [
+                l("Photograph the garment on its own", table: "AddGarment"),
+                l("Or pick a different photo from your library", table: "AddGarment"),
+            ]
+        }
         if let modelReason {
             switch modelReason {
             case .notEnabled:
@@ -625,19 +641,24 @@ struct CaptureErrorView: View {
                 }
                 .buttonStyle(.plain)
 
-                Button(action: onKeepOriginal) {
-                    Text(keepTitle)
-                        .font(.system(size: secondaryActionSize, weight: .medium))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .frame(minHeight: controlHeight)
-                        .contentShape(.rect(cornerRadius: Theme.Radius.button))
+                // Only when there is something to keep. The refusal passes no
+                // closure at all, so no screen states an outcome the policy
+                // has just ruled out.
+                if let onKeepOriginal {
+                    Button(action: onKeepOriginal) {
+                        Text(keepTitle)
+                            .font(.system(size: secondaryActionSize, weight: .medium))
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .frame(minHeight: controlHeight)
+                            .contentShape(.rect(cornerRadius: Theme.Radius.button))
+                    }
+                    // Same reason as `GlassButton`: `.buttonStyle(.glass)` sizes
+                    // itself and this one came out taller than the white button
+                    // above it.
+                    .buttonStyle(.plain)
+                    .glassEffect(.regular.interactive(), in: .rect(cornerRadius: Theme.Radius.button))
                 }
-                // Same reason as `GlassButton`: `.buttonStyle(.glass)` sizes
-                // itself and this one came out taller than the white button
-                // above it.
-                .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .rect(cornerRadius: Theme.Radius.button))
             }
             .padding(.top, 18)
 

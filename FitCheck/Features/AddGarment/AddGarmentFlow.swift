@@ -18,6 +18,11 @@ struct AddGarmentFlow: View {
     /// already worked.
     @State private var lastCutout: UIImage?
 
+    /// The photo policy's check. A property rather than a call to the concrete
+    /// adapter inside `process`, so the seam stays the one thing the flow
+    /// knows about; the decision above it is `PhotoIntake`'s and is pure.
+    private let photoSafety: any PhotoSafetyChecking = SystemPhotoSafety()
+
     var body: some View {
         ZStack {
             switch app.addFlow {
@@ -47,7 +52,9 @@ struct AddGarmentFlow: View {
                     modelReason: reason,
                     hasCutout: lastCutout != nil,
                     onRetake: { app.addFlow = .camera },
-                    onKeepOriginal: keepOriginal,
+                    // A refused photo has nothing worth keeping: the button
+                    // would offer to save exactly what the policy refuses.
+                    onKeepOriginal: keepAction(for: code),
                     onCancel: askDiscard
                 )
             case nil:
@@ -109,11 +116,29 @@ struct AddGarmentFlow: View {
 
     /// Runs segmentation and classification, stepping the checklist as each
     /// stage completes.
+    ///
+    /// The photo policy comes first, before either of them: the segmenter and
+    /// the classifier are the work a refused photo must never pay for, and a
+    /// refusal must not leave a cut-out behind that the review screen could
+    /// still offer to keep.
     private func process(_ photo: UIImage) async {
         lastCapture = photo
         lastCutout = nil
         app.processingStep = 0
         app.addFlow = .processing
+
+        if let pixels = photo.cgImage {
+            let verdict = await photoSafety.verdict(for: pixels)
+            guard isStillProcessing(photo) else { return }
+            if case .refuse = PhotoIntake(verdict) {
+                // Nothing survives the refusal: no photo to keep, no cut-out,
+                // no candidate, and so no `ClothingItem` to save.
+                lastCapture = nil
+                lastCutout = nil
+                app.addFlow = .failed(code: PhotoIntake.refusedCode)
+                return
+            }
+        }
 
         do {
             let cutout = try await GarmentSegmenter.segment(photo)
@@ -158,6 +183,15 @@ struct AddGarmentFlow: View {
     /// just cancelled.
     private func isStillProcessing(_ photo: UIImage) -> Bool {
         app.addFlow == .processing && lastCapture === photo
+    }
+
+    /// The keep action to offer for a failure, or nil when there is nothing to
+    /// keep. Kept as a typed function rather than a ternary at the call site:
+    /// it states the optional the error screen expects, and gives every other
+    /// failure path the same closure it has always had.
+    private func keepAction(for code: String) -> (() -> Void)? {
+        if code == PhotoIntake.refusedCode { return nil }
+        return keepOriginal
     }
 
     /// The escape hatch when processing fails: keep what there is and let the
