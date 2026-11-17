@@ -41,6 +41,18 @@ struct FitCheckApp: App {
         ProcessInfo.processInfo.arguments.contains("-seedDemo")
     }
 
+    /// Makes the first store open of a `-uiTesting` launch throw, so one run
+    /// lands on `StoreRecoveryView`.
+    ///
+    /// Nothing else can reach that screen: under `-uiTesting` the store is in
+    /// memory, so no file on disk can be broken for real. Only the *first*
+    /// open fails — the next one is the one `Start over` runs, and it has to
+    /// succeed, or the test would only prove the screen can be shown, never
+    /// that it can be left.
+    nonisolated static var shouldFailFirstStoreOpen: Bool {
+        isUITesting && ProcessInfo.processInfo.arguments.contains("-failFirstStoreOpen")
+    }
+
     /// Built once. As a computed property it was a new container — and a
     /// fresh open of the store, plus a seeding pass — every time SwiftUI
     /// re-evaluated `body`.
@@ -48,7 +60,7 @@ struct FitCheckApp: App {
     /// Opening goes through `StoreOpener` rather than `try!`: a store from
     /// another schema used to abort the launch inside `addPersistentStore`,
     /// before the app could say anything.
-    private let opener = StoreOpener(open: Self.makeContainer, delete: Self.deleteStore)
+    private let opener = StoreOpener(open: Self.makeOpen(), delete: Self.deleteStore)
 
     var body: some Scene {
         WindowGroup {
@@ -73,6 +85,35 @@ struct FitCheckApp: App {
                 StoreRecoveryView(opener: opener)
             }
         }
+    }
+
+    /// The open the scene's opener actually runs.
+    ///
+    /// `makeContainer` unless `-failFirstStoreOpen` asks for the one-shot
+    /// failure, which keeps every ordinary launch — UI test or not — on the
+    /// same open it always had. The pending bit is held by reference because
+    /// the closure escapes, and it is captured only when the argument is
+    /// present, so no production path can ever fail on purpose.
+    private nonisolated static func makeOpen() -> () throws -> ModelContainer {
+        guard shouldFailFirstStoreOpen else { return makeContainer }
+
+        let failure = FirstOpenFailure()
+        return {
+            guard failure.isPending else { return try makeContainer() }
+            failure.isPending = false
+            throw StoreUnreadable.firstOpen
+        }
+    }
+
+    /// The one-shot switch behind `-failFirstStoreOpen`.
+    private final class FirstOpenFailure {
+        var isPending = true
+    }
+
+    /// What the simulated failure throws. `StoreOpener` only asks whether the
+    /// open threw, so the case carries no detail.
+    private enum StoreUnreadable: Error {
+        case firstOpen
     }
 
     private nonisolated static func makeContainer() throws -> ModelContainer {
