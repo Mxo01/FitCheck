@@ -212,11 +212,6 @@ struct SettingsView: View {
                 VStack(spacing: 0) {
                     SectionCaption(text: l("Data & Privacy", table: "Settings"), symbol: "lock.shield")
                     InsetCard {
-                        InsetRow(title: l("iCloud Sync", table: "Settings")) {
-                            Text(l("Off · On-Device", table: "Settings"))
-                                .font(.system(size: valueSize))
-                                .foregroundStyle(theme.foregroundSecondary)
-                        }
                         Button(action: export) {
                             InsetRow(title: l("Export Your Closet", table: "Settings")) {
                                 HStack(spacing: 6) {
