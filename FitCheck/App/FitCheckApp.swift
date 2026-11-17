@@ -52,8 +52,29 @@ struct FitCheckApp: App {
 
     var body: some Scene {
         WindowGroup {
-            StoreGate(opener: opener)
+            launchRoot
         }
+    }
+
+    /// The scene root, with the Debug-only benchmark hook attached.
+    ///
+    /// `-classifierBenchmark` turns a device launch into a headless accuracy
+    /// run and leaves its CSV in Documents for the Mac to copy out. The
+    /// argument is read by `captureAtLaunch`, which returns at once when it is
+    /// absent, so the flag is named in one place rather than two. A release
+    /// build compiles the modifier out with the tool it starts.
+    @ViewBuilder
+    private var launchRoot: some View {
+        #if DEBUG
+        StoreGate(opener: opener)
+            // Hung off the gate rather than a tab: the benchmark reads the
+            // bundled catalogue, not the closet, so it still runs when the
+            // store comes up on the recovery screen. `.task` fires once, when
+            // the root appears.
+            .task { await ClassifierBenchmarkRunner.captureAtLaunch() }
+        #else
+        StoreGate(opener: opener)
+        #endif
     }
 
     /// The one fork at launch: the app exists only once its store does.

@@ -18,6 +18,13 @@ struct SettingsView: View {
     /// Whether the file picker for a closet ZIP is up.
     @State private var isChoosingArchive = false
 
+    #if DEBUG
+    /// Whether the Debug-only classifier benchmark sheet is up. Not a wearer's
+    /// screen: it asks the live model to classify the shipped catalogue, so a
+    /// release build carries neither the sheet nor this line.
+    @State private var isShowingBenchmark = false
+    #endif
+
     /// 17pt at the default setting: the title of a preference block, set at
     /// body's size inside its card.
     @ScaledMetric(relativeTo: .body) private var rowTitleSize: CGFloat = 17
@@ -33,6 +40,19 @@ struct SettingsView: View {
     @ScaledMetric(relativeTo: .footnote) private var footnoteSize: CGFloat = 13
 
     var body: some View {
+        // The benchmark sheet is a Debug-only attachment rather than a block in
+        // the screen: a release build has no `ClassifierBenchmarkView` to
+        // present, so the modifier itself has to be compiled out.
+        #if DEBUG
+        settingsContent
+            .sheet(isPresented: $isShowingBenchmark) { ClassifierBenchmarkView() }
+        #else
+        settingsContent
+        #endif
+    }
+
+    @ViewBuilder
+    private var settingsContent: some View {
         @Bindable var settings = settings
 
         ScrollView {
@@ -270,6 +290,38 @@ struct SettingsView: View {
                     .padding(.horizontal, 36)
                     .padding(.top, 22)
                 }
+
+                #if DEBUG
+                // A developer tool, in a Debug build alone. It is here rather
+                // than in its own screen because it is a reading of the app's
+                // own classifier, and Settings is where the app already
+                // reports on itself.
+                VStack(spacing: 0) {
+                    SectionCaption(text: l("Diagnostics", table: "Diagnostics"), symbol: "speedometer")
+                    InsetCard {
+                        Button { isShowingBenchmark = true } label: {
+                            InsetRow(title: l("Classifier Benchmark", table: "Diagnostics"), showsDivider: false) {
+                                HStack(spacing: 6) {
+                                    Text(l("Debug", table: "Diagnostics"))
+                                        .font(.system(size: valueSize))
+                                        .foregroundStyle(theme.foregroundSecondary)
+                                    Image(systemName: "chart.bar.doc.horizontal")
+                                        .font(.system(size: exportGlyphSize))
+                                        .foregroundStyle(theme.foregroundTertiary)
+                                }
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, 20)
+                    SectionFootnote(
+                        text: l(
+                            "Scores the classifier on the 39 demo garments, against the catalogue's own labels.",
+                            table: "Diagnostics"
+                        )
+                    )
+                }
+                #endif
             }
             .padding(.top, 12)
             .padding(.bottom, 24)
@@ -509,8 +561,11 @@ private struct ExportedArchive: Identifiable {
 }
 
 /// The system share sheet. `ShareLink` needs the file before the tap; this
-/// presents one for a file that only exists once the export finishes.
-private struct ShareSheet: UIViewControllerRepresentable {
+/// presents one for a file that only exists once the work finishes.
+///
+/// Shared with the Debug-only classifier benchmark, which writes its CSV the
+/// same way the closet export writes its zip.
+struct ShareSheet: UIViewControllerRepresentable {
     let items: [Any]
 
     func makeUIViewController(context: Context) -> UIActivityViewController {
