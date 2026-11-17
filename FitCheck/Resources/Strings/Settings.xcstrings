@@ -273,22 +273,6 @@
         }
       }
     },
-    "Off · On-Device" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Off · On-Device"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Disattivata · sul dispositivo"
-          }
-        }
-      }
-    },
     "Photos, garments and history stay on this iPhone. No account, no server. Export writes a ZIP with every garment photo plus a JSON index, and shares it wherever you choose. Only your rounded coordinates leave the device, to read the weather." : {
       "localizations" : {
         "en" : {
@@ -517,22 +501,6 @@
                 }
               }
             }
-          }
-        }
-      }
-    },
-    "iCloud Sync" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "iCloud Sync"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Sincronizzazione iCloud"
           }
         }
       }
