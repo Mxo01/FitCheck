@@ -1,6 +1,22 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "%lld added · %lld duplicates · %lld invalid" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld added · %lld duplicates · %lld invalid"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld aggiunti · %lld duplicati · %lld non validi"
+          }
+        }
+      }
+    },
     "AI & Preferences" : {
       "localizations" : {
         "en" : {
@@ -45,6 +61,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Informale"
+          }
+        }
+      }
+    },
+    "Checking the archive" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking the archive"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Verifica dell’archivio"
+          }
+        }
+      }
+    },
+    "Closet imported" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closet imported"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Armadio importato"
           }
         }
       }
@@ -177,6 +225,38 @@
         }
       }
     },
+    "Fit Check can't read that file as a closet archive." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fit Check can't read that file as a closet archive."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fit Check non riesce a leggere quel file come archivio dell’armadio."
+          }
+        }
+      }
+    },
+    "Fit Check couldn't import that archive. Try again." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fit Check couldn't import that archive. Try again."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fit Check non è riuscita a importare quell’archivio. Riprova."
+          }
+        }
+      }
+    },
     "Formal" : {
       "localizations" : {
         "en" : {
@@ -189,6 +269,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Formale"
+          }
+        }
+      }
+    },
+    "Import failed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import failed"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importazione non riuscita"
+          }
+        }
+      }
+    },
+    "Import Your Closet" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import Your Closet"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Importa il tuo armadio"
           }
         }
       }
@@ -273,18 +385,18 @@
         }
       }
     },
-    "Photos, garments and history stay on this iPhone. No account, no server. Export writes a ZIP with every garment photo plus a JSON index, and shares it wherever you choose. Only your rounded coordinates leave the device, to read the weather." : {
+    "Photos, garments and history stay on this iPhone. No account, no server. Export writes a ZIP with every garment photo plus a JSON index, and shares it wherever you choose; importing one adds those garments without replacing or deleting anything. Only your rounded coordinates leave the device, to read the weather." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Photos, garments and history stay on this iPhone. No account, no server. Export writes a ZIP with every garment photo plus a JSON index, and shares it wherever you choose. Only your rounded coordinates leave the device, to read the weather."
+            "value" : "Photos, garments and history stay on this iPhone. No account, no server. Export writes a ZIP with every garment photo plus a JSON index, and shares it wherever you choose; importing one adds those garments without replacing or deleting anything. Only your rounded coordinates leave the device, to read the weather."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Foto, capi e cronologia restano su questo iPhone. Nessun account, nessun server. L’esportazione scrive un file ZIP con la foto di ogni capo e un indice JSON, e lo condivide dove preferisci. Solo le tue coordinate arrotondate escono dal dispositivo, per leggere il meteo."
+            "value" : "Foto, capi e cronologia restano su questo iPhone. Nessun account, nessun server. L’esportazione scrive un file ZIP con la foto di ogni capo e un indice JSON, e lo condivide dove preferisci; importarlo aggiunge quei capi senza sostituire né eliminare nulla. Solo le tue coordinate arrotondate escono dal dispositivo, per leggere il meteo."
           }
         }
       }
@@ -301,6 +413,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Preparazione dell’esportazione…"
+          }
+        }
+      }
+    },
+    "Reading your closet…" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading your closet…"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lettura dell’armadio…"
           }
         }
       }
@@ -417,6 +545,38 @@
         }
       }
     },
+    "The archive's index is damaged, so nothing was imported." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The archive's index is damaged, so nothing was imported."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "L’indice dell’archivio è danneggiato: non è stato importato nulla."
+          }
+        }
+      }
+    },
+    "This archive comes from a newer Fit Check. Update the app to import it." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This archive comes from a newer Fit Check. Update the app to import it."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questo archivio proviene da una versione più recente di Fit Check. Aggiorna l’app per importarlo."
+          }
+        }
+      }
+    },
     "Time" : {
       "localizations" : {
         "en" : {
@@ -461,6 +621,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Scrittura dei PNG e di index.json"
+          }
+        }
+      }
+    },
+    "ZIP" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ZIP"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ZIP"
           }
         }
       }
