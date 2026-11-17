@@ -577,22 +577,6 @@
         }
       }
     },
-    "Warmth" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Warmth"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Calore"
-          }
-        }
-      }
-    },
     "Wore it today" : {
       "localizations" : {
         "en" : {

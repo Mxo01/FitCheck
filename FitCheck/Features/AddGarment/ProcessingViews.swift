@@ -255,14 +255,6 @@ struct ReviewView: View {
                                 }
                                 .tint(theme.foregroundSecondary)
                             }
-                            InsetRow(title: l("Warmth", table: "AddGarment")) {
-                                Picker("", selection: $edited.warmth) {
-                                    ForEach(Warmth.allCases) { warmth in
-                                        Text(warmth.localizedLabel(l)).tag(warmth)
-                                    }
-                                }
-                                .tint(theme.foregroundSecondary)
-                            }
                             InsetRow(title: l("Season", table: "AddGarment")) {
                                 Picker("", selection: $edited.season) {
                                     Text(l("Not set", table: "AddGarment")).tag(Season?.none)

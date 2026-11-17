@@ -489,9 +489,10 @@ struct ItemDetailSheet: View {
     @ScaledMetric(relativeTo: .body) private var deleteGlyphSize: CGFloat = 17
 
     var body: some View {
-        // Every field the stylist reads is editable here. A garment saved
-        // before these fields existed, or one the model misread, had no way
-        // to be put right short of deleting it and photographing it again.
+        // The fields the stylist reads are editable here, warmth excepted: it
+        // stays whatever the model inferred. A garment saved before these
+        // fields existed, or one the model misread, had no way to be put right
+        // short of deleting it and photographing it again.
         @Bindable var item = item
 
         VStack(spacing: 0) {
@@ -560,9 +561,6 @@ struct ItemDetailSheet: View {
                 }
                 InsetRow(title: l("Category", table: "Wardrobe")) {
                     picker(ClothingCategory.allCases, selection: $item.category) { $0.localizedLabel(l) }
-                }
-                InsetRow(title: l("Warmth", table: "Wardrobe")) {
-                    picker(Warmth.allCases, selection: $item.warmth) { $0.localizedLabel(l) }
                 }
                 InsetRow(title: l("Season", table: "Wardrobe")) {
                     picker(Season.allCases, selection: $item.season) { $0.localizedLabel(l) }
