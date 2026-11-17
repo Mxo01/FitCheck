@@ -305,6 +305,22 @@
         }
       }
     },
+    "Cut-out" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cut-out"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ritaglio"
+          }
+        }
+      }
+    },
     "Detecting category & colours" : {
       "localizations" : {
         "en" : {
@@ -641,6 +657,22 @@
         }
       }
     },
+    "Original photo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Original photo"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Foto originale"
+          }
+        }
+      }
+    },
     "Picks a photo you already took" : {
       "localizations" : {
         "en" : {
@@ -769,6 +801,38 @@
         }
       }
     },
+    "Saves the garment with its background removed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saves the garment with its background removed"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salva il capo senza lo sfondo"
+          }
+        }
+      }
+    },
+    "Saves the whole photo instead of the cut-out" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saves the whole photo instead of the cut-out"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Salva tutta la foto invece del ritaglio"
+          }
+        }
+      }
+    },
     "Saving to closet" : {
       "localizations" : {
         "en" : {
@@ -797,6 +861,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Stagione"
+          }
+        }
+      }
+    },
+    "Show the cut-out" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show the cut-out"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra il ritaglio"
+          }
+        }
+      }
+    },
+    "Show the original photo" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show the original photo"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mostra la foto originale"
           }
         }
       }

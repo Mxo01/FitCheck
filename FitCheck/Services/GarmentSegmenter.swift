@@ -39,14 +39,21 @@ struct GarmentSegmenter {
     private static let context = CIContext()
 
     /// Returns the garment isolated on transparency.
+    ///
+    /// The largest instance is the garment — a photo of one item on a surface
+    /// can still hand back a speck of shadow or a fold as a subject of its
+    /// own, and the frame is not the place to show which one Vision preferred.
+    /// Its mask becomes a matte that `CutoutMatte` erodes, feathers and pads,
+    /// and the photo's own pixels are composited through it.
     static func segment(_ image: UIImage) async throws -> UIImage {
-        guard let cgImage = image.cgImage else { throw SegmentationError.invalidImage }
+        // Vision and the compositor have to agree on which pixel is where, so
+        // the orientation is applied once here rather than passed around: a
+        // `.right` capture would otherwise be upright to one and sideways to
+        // the other.
+        guard let upright = uprightCGImage(image) else { throw SegmentationError.invalidImage }
 
         let request = VNGenerateForegroundInstanceMaskRequest()
-        let handler = VNImageRequestHandler(
-            cgImage: cgImage,
-            orientation: image.imageOrientation.cgOrientation
-        )
+        let handler = VNImageRequestHandler(cgImage: upright)
 
         do {
             try handler.perform([request])
@@ -59,18 +66,90 @@ struct GarmentSegmenter {
             throw SegmentationError.subjectNotFound
         }
 
-        let masked = try observation.generateMaskedImage(
-            ofInstances: observation.allInstances,
-            from: handler,
-            croppedToInstancesExtent: true
-        )
+        let mattes = try mattes(of: observation, from: handler)
+        guard let largest = CutoutMatte.largestIndex(among: mattes),
+              let refined = CutoutMatte.refined(mattes[largest]) else {
+            throw SegmentationError.subjectNotFound
+        }
 
-        let ciImage = CIImage(cvPixelBuffer: masked)
-        guard let output = context.createCGImage(ciImage, from: ciImage.extent) else {
+        let fitted = CutoutMatte.fittedToContent(refined)
+        let source = CIImage(cgImage: upright)
+
+        guard let composite = CutoutMatte.composite(source, through: fitted),
+              let output = context.createCGImage(composite, from: composite.extent) else {
             throw SegmentationError.processingFailed("Couldn't render the cut-out.")
         }
 
         return UIImage(cgImage: output)
+    }
+
+    // MARK: - Instances and masks
+
+    /// One matte per foreground instance Vision found, in its own order.
+    ///
+    /// The scaled mask covers the whole frame at the photo's own size, so an
+    /// instance's coverage is a straight count of the pixels it keeps —
+    /// `CutoutMatte.largestIndex` does the counting and picks the garment.
+    private static func mattes(
+        of observation: VNInstanceMaskObservation,
+        from handler: VNImageRequestHandler
+    ) throws -> [CutoutMatte.Matte] {
+        var mattes: [CutoutMatte.Matte] = []
+
+        for index in observation.allInstances.sorted() {
+            let mask: CVPixelBuffer
+            do {
+                mask = try observation.generateScaledMaskForImage(
+                    forInstances: IndexSet(integer: index),
+                    from: handler
+                )
+            } catch {
+                throw SegmentationError.processingFailed(error.localizedDescription)
+            }
+
+            guard let instance = matte(from: mask) else {
+                throw SegmentationError.processingFailed("Couldn't read the garment's outline.")
+            }
+            mattes.append(instance)
+        }
+
+        return mattes
+    }
+
+    /// Copies a one-component mask out of its pixel buffer.
+    ///
+    /// Rows are padded to the buffer's stride, so the mask is copied row by
+    /// row rather than wholesale.
+    private static func matte(from mask: CVPixelBuffer) -> CutoutMatte.Matte? {
+        CVPixelBufferLockBaseAddress(mask, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(mask, .readOnly) }
+
+        let width = CVPixelBufferGetWidth(mask)
+        let height = CVPixelBufferGetHeight(mask)
+        guard let base = CVPixelBufferGetBaseAddress(mask) else { return nil }
+
+        let rowBytes = CVPixelBufferGetBytesPerRow(mask)
+        let pixels = base.assumingMemoryBound(to: UInt8.self)
+
+        var alpha = [UInt8](repeating: 0, count: width * height)
+        for row in 0..<height {
+            alpha.replaceSubrange(
+                row * width..<((row + 1) * width),
+                with: UnsafeBufferPointer(start: pixels + row * rowBytes, count: width)
+            )
+        }
+
+        return CutoutMatte.matte(alpha: alpha, width: width, height: height)
+    }
+
+    /// The photo as pixels with no orientation left to apply.
+    private static func uprightCGImage(_ image: UIImage) -> CGImage? {
+        guard let cgImage = image.cgImage else { return nil }
+        guard image.imageOrientation != .up else { return cgImage }
+
+        let oriented = CIImage(cgImage: cgImage)
+            .oriented(image.imageOrientation.cgOrientation)
+        return context.createCGImage(oriented, from: oriented.extent)
     }
 
     /// The most prominent colours in the cut-out, as hex strings.
