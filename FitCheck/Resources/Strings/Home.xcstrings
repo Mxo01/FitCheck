@@ -260,7 +260,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aperitivo, outfit estivo…"
+            "value" : "Aperitivo, look estivo…"
           }
         }
       }
@@ -484,7 +484,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Togli il look"
+            "value" : "Rimuovi il look"
           }
         }
       }
@@ -500,7 +500,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Togli dai look salvati"
+            "value" : "Rimuovi dai look salvati"
           }
         }
       }
@@ -516,7 +516,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tolto dai look salvati"
+            "value" : "Rimosso dai look salvati"
           }
         }
       }
@@ -692,7 +692,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Questo look verrà tolto dai look salvati. I capi restano nel tuo armadio."
+            "value" : "Questo look verrà rimosso dai look salvati. I capi restano nel tuo armadio."
           }
         }
       }
@@ -788,7 +788,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "«%@» verrà tolto dai look salvati. I capi restano nel tuo armadio."
+            "value" : "“%@” verrà rimosso dai look salvati. I capi restano nel tuo armadio."
           }
         }
       }

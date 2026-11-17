@@ -300,7 +300,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Copre"
+            "value" : "Parte del corpo"
           }
         }
       }
@@ -540,7 +540,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Compilo i dettagli a mano"
+            "value" : "Compila i dettagli a mano"
           }
         }
       }
