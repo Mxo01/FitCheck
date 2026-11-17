@@ -27,6 +27,11 @@ final class HomeUITests: XCTestCase {
         add(attachment)
     }
 
+    /// The eight examples the composer offers, in the order they are drawn.
+    private static let exampleChips = [
+        "Dinner out", "Office day", "Rain", "Gym", "Hike", "Snow", "Beach", "Dressy"
+    ]
+
     /// Taps Style Me and waits for the run to settle, skipping the test when
     /// Apple Intelligence is out of reach on this machine.
     private func styleMe(timeout: TimeInterval = 30) throws {
@@ -57,6 +62,58 @@ final class HomeUITests: XCTestCase {
             "A closet with tops, bottoms and shoes is not a no-match"
         )
         capture("12-outfit-collage")
+    }
+
+    /// The examples are shortcuts into the field, not a second way to generate:
+    /// a chip fills the ask and leaves the one action — the button — for the
+    /// wearer. This needs the empty store, where a generation can only land on
+    /// the no-match state, so the absence of that state is evidence nothing ran.
+    /// The class seeds a closet for its other tests, hence the relaunch.
+    ///
+    /// One table and one body: every example is held to the same promise, and a
+    /// new chip is a row here rather than another test.
+    func testChipFillsTheFieldWithoutGenerating() {
+        app.terminate()
+        app = XCUIApplication()
+        app.launchArguments = ["-uiTesting"]
+        app.launch()
+
+        XCTAssertTrue(
+            app.staticTexts["Ready for a Fit Check?"].waitForExistence(timeout: 10),
+            "The composer should be the first screen"
+        )
+
+        for chipName in Self.exampleChips {
+            let chip = app.buttons[chipName]
+            XCTAssertTrue(chip.waitForExistence(timeout: 5), "\(chipName) should be on screen")
+            chip.tap()
+
+            let field = app.textFields.firstMatch
+            XCTAssertTrue(field.waitForExistence(timeout: 5), "The composer field should exist")
+            let filled = field.value as? String ?? ""
+            XCTAssertTrue(
+                filled.contains(chipName),
+                "\(chipName) must fill the field with its own phrase, got \"\(filled)\""
+            )
+
+            XCTAssertTrue(
+                app.staticTexts["Ready for a Fit Check?"].exists,
+                "Filling the field with \(chipName) must keep the composer on screen"
+            )
+            XCTAssertTrue(
+                app.buttons["Style Me"].exists,
+                "The button must stay the one action that generates"
+            )
+
+            XCTAssertFalse(
+                app.staticTexts["No full look for today"].exists,
+                "Tapping \(chipName) must not generate a look"
+            )
+            XCTAssertFalse(
+                app.buttons["Skip"].exists,
+                "A generated look would offer Skip, so \(chipName) must not produce one"
+            )
+        }
     }
 
     /// The two actions have to line up, and eyeballing them has already been

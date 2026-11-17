@@ -138,6 +138,7 @@ struct HomeHeader: View {
     @Environment(WeatherService.self) private var weather
     @Environment(\.theme) private var theme
     @Environment(\.localization) private var l
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// 13pt at the default setting, footnote's own size.
     @ScaledMetric(relativeTo: .footnote) private var dateSize: CGFloat = 13
@@ -153,51 +154,74 @@ struct HomeHeader: View {
     @ScaledMetric(relativeTo: .footnote) private var pillHeight: CGFloat = 34
 
     var body: some View {
-        HStack {
-            // The locale is given to the style rather than left to the
-            // device: the interface language can be an override the system
-            // does not know about.
-            Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(l.locale)))
-                .font(.system(size: dateSize, weight: .semibold))
-                .foregroundStyle(theme.foregroundTertiary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            Spacer(minLength: 8)
-
-            Button {
-                app.weatherSheetPresented = true
-            } label: {
-                HStack(spacing: 7) {
-                    if weather.isLoading {
-                        ProgressView().controlSize(.mini)
-                    } else {
-                        Image(systemName: weather.snapshot?.symbolName ?? "cloud.slash")
-                            .font(.system(size: conditionSize))
-                            .foregroundStyle(theme.foregroundSecondary)
-                    }
-
-                    // An unexplained em-dash reads as a glitch; naming the
-                    // state points at the sheet that explains it.
-                    Text(weather.snapshot?.temperatureLabel ?? l("No weather", table: "Home"))
-                        .font(.system(size: conditionSize, weight: .semibold))
-                        .foregroundStyle(
-                            weather.snapshot == nil ? theme.foregroundSecondary : theme.foreground
-                        )
-
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: chevronSize, weight: .bold))
-                        .foregroundStyle(theme.foregroundTertiary)
-                }
-                .padding(.horizontal, 12)
-                .frame(minHeight: pillHeight)
-                .contentShape(.capsule)
+        // The date and the pill share a row as long as they both fit. At the
+        // accessibility sizes the date wraps to two lines and the pill needs
+        // "Senza meteo" in full, so the row squeezed the capsule into a circle
+        // and broke its label mid-word. Stacked, they each get the whole width.
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 8) {
+                dateLabel
+                weatherPill
             }
-            .buttonStyle(.plain)
-            .glassEffect(.regular.interactive(), in: .capsule)
-            // The label swings between a temperature and "No weather", so
-            // tests can't find this by its text.
-            .accessibilityIdentifier("weatherPill")
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            HStack {
+                dateLabel
+                Spacer(minLength: 8)
+                weatherPill
+            }
         }
+    }
+
+    /// The single place the date is drawn, so both layouts show the same label.
+    private var dateLabel: some View {
+        // The locale is given to the style rather than left to the
+        // device: the interface language can be an override the system
+        // does not know about.
+        Text(Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(l.locale)))
+            .font(.system(size: dateSize, weight: .semibold))
+            .foregroundStyle(theme.foregroundTertiary)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// The single place the pill is drawn: one control, two positions. The
+    /// capsule is the glass shape; its height is a floor, not a cap, and the
+    /// label has no line limit, so a longer label grows or wraps the capsule
+    /// rather than being clipped.
+    private var weatherPill: some View {
+        Button {
+            app.weatherSheetPresented = true
+        } label: {
+            HStack(spacing: 7) {
+                if weather.isLoading {
+                    ProgressView().controlSize(.mini)
+                } else {
+                    Image(systemName: weather.snapshot?.symbolName ?? "cloud.slash")
+                        .font(.system(size: conditionSize))
+                        .foregroundStyle(theme.foregroundSecondary)
+                }
+
+                // An unexplained em-dash reads as a glitch; naming the
+                // state points at the sheet that explains it.
+                Text(weather.snapshot?.temperatureLabel ?? l("No weather", table: "Home"))
+                    .font(.system(size: conditionSize, weight: .semibold))
+                    .foregroundStyle(
+                        weather.snapshot == nil ? theme.foregroundSecondary : theme.foreground
+                    )
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: chevronSize, weight: .bold))
+                    .foregroundStyle(theme.foregroundTertiary)
+            }
+            .padding(.horizontal, 12)
+            .frame(minHeight: pillHeight)
+            .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .capsule)
+        // The label swings between a temperature and "No weather", so
+        // tests can't find this by its text.
+        .accessibilityIdentifier("weatherPill")
     }
 }
 

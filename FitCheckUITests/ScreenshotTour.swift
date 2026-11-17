@@ -106,12 +106,19 @@ final class ScreenshotTour: XCTestCase {
     }
 
     /// The forecast is a live request, and the header pill reads "No weather"
-    /// until it lands. The composer subtitle is what says which of the two
-    /// states it is in — only a real reading ends the sentence in "skies." —
-    /// so it is the thing to wait on before any home screen is captured.
+    /// until it lands. A real reading is the only state whose label carries a
+    /// degree — the loading state shows a spinner and the failed one shows
+    /// words — so the pill is what to wait on before any home screen is
+    /// captured.
     private func waitForWeather() {
-        let reading = app.staticTexts
-            .matching(NSPredicate(format: "label ENDSWITH %@", "skies."))
+        let reading = app.buttons
+            .matching(
+                NSPredicate(
+                    format: "identifier == %@ AND label CONTAINS %@",
+                    "weatherPill",
+                    "°"
+                )
+            )
             .firstMatch
         XCTAssertTrue(
             reading.waitForExistence(timeout: 60),
@@ -190,7 +197,7 @@ final class ScreenshotTour: XCTestCase {
 
     private func homeTour(_ mode: String) {
         app.tabBars.buttons["Fit Check"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["What are you dressing for?"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Ready for a Fit Check?"].waitForExistence(timeout: 5))
         waitForWeather()
         shot("\(mode)-01-home-composer")
         composerBottomShot(mode)

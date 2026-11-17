@@ -28,7 +28,7 @@ final class FitCheckUITests: XCTestCase {
 
     func testHomeTabLaunches() {
         XCTAssertTrue(
-            app.staticTexts["What are you dressing for?"].waitForExistence(timeout: 10),
+            app.staticTexts["Ready for a Fit Check?"].waitForExistence(timeout: 10),
             "Composer headline should be visible on launch"
         )
         capture("01-home-composer")
@@ -152,7 +152,7 @@ final class FitCheckUITests: XCTestCase {
         capture("10-keyboard-up")
 
         // Anywhere outside the field — the headline sits well clear of it.
-        app.staticTexts["What are you dressing for?"].firstMatch.tap()
+        app.staticTexts["Ready for a Fit Check?"].firstMatch.tap()
 
         XCTAssertTrue(
             app.keyboards.firstMatch.waitForNonExistence(timeout: 5),
