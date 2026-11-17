@@ -77,6 +77,13 @@ struct GeneratingView: View {
             // Inert, so it is not a control: left in the tree, VoiceOver offers
             // "Skip" and an unlabelled button that do nothing.
             .accessibilityHidden(true)
+
+            // Live while the ghosts above stay inert: the look being written is
+            // already worth abandoning, and waiting for it to land just to undo
+            // it would be a second screen for one decision. It sits outside the
+            // ghost pair's stack so the pair keeps the geometry of the real
+            // buttons it stands in for.
+            NewFitCheckButton()
         }
     }
 

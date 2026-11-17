@@ -169,6 +169,22 @@
         }
       }
     },
+    "Clears this look and starts a new one" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clears this look and starts a new one"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Azzera questo look e ricomincia"
+          }
+        }
+      }
+    },
     "Closet" : {
       "localizations" : {
         "en" : {
@@ -293,6 +309,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Trekking"
+          }
+        }
+      }
+    },
+    "New Fit Check" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New Fit Check"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nuovo Fit Check"
           }
         }
       }
