@@ -116,6 +116,100 @@ final class HomeUITests: XCTestCase {
         }
     }
 
+    /// New Fit Check's one promise, whatever the run left on screen: the empty
+    /// composer comes back with its ask cleared.
+    ///
+    /// The empty store is the way in that needs no model — `OutfitGenerator`
+    /// answers an empty closet before it ever asks Apple Intelligence — so this
+    /// test cannot skip and is worth having on any machine. English is forced in
+    /// its own launch arguments rather than read from the simulator: every
+    /// string it looks for is the English one, and a simulator set to Italian
+    /// would fail a test the app is not responsible for.
+    func testNewFitCheckReturnsTheEmptyComposer() {
+        app.terminate()
+        app = XCUIApplication()
+        app.launchArguments = [
+            "-uiTesting",
+            "-AppleLanguages", "(en)",
+            "-AppleLocale", "en_US"
+        ]
+        app.launch()
+
+        XCTAssertTrue(
+            app.staticTexts["Ready for a Fit Check?"].waitForExistence(timeout: 10),
+            "The composer should be the first screen"
+        )
+
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "The composer field should exist")
+        // An empty field reports its placeholder as its value, so this is what
+        // "empty" looks like in the accessibility tree; the ask that fills it
+        // afterwards must not.
+        let placeholder = field.value as? String ?? ""
+
+        // A chip fills the field without generating, which leaves a real ask to
+        // clear — asserting emptiness against a field that was never filled
+        // proves nothing.
+        let chipName = Self.exampleChips[0]
+        let chip = app.buttons[chipName]
+        XCTAssertTrue(chip.waitForExistence(timeout: 5), "The composer should offer its examples")
+        chip.tap()
+        let filled = field.value as? String ?? ""
+        XCTAssertTrue(
+            filled.contains(chipName),
+            "The chip must fill the field with its own phrase, got \"\(filled)\""
+        )
+
+        app.buttons["Style Me"].firstMatch.tap()
+
+        // The three screens that replace the composer. The empty store reaches
+        // no-match, the other two are waited for as well: which one a run lands
+        // on is the generator's answer, not something this test arranges.
+        let look = app.buttons["Skip"].firstMatch
+        let unavailable = app.otherElements["ai-unavailable"].firstMatch
+        let noMatch = app.staticTexts["No full look for today"].firstMatch
+        XCTAssertTrue(
+            settledOnAnyTerminalState(look, unavailable, noMatch),
+            "Style Me settled on neither a look nor a reason"
+        )
+
+        let newFitCheck = app.buttons["newFitCheck"].firstMatch
+        XCTAssertTrue(
+            newFitCheck.waitForExistence(timeout: 5),
+            "The screen that replaced the composer must offer New Fit Check"
+        )
+        if !newFitCheck.isHittable { app.swipeUp() }
+        newFitCheck.tap()
+
+        XCTAssertTrue(
+            app.staticTexts["Ready for a Fit Check?"].waitForExistence(timeout: 10),
+            "New Fit Check must hand the empty composer back"
+        )
+
+        let cleared = app.textFields.firstMatch
+        XCTAssertTrue(cleared.waitForExistence(timeout: 5), "The composer field should be back")
+        let value = cleared.value as? String ?? ""
+        XCTAssertTrue(
+            value.isEmpty || value == placeholder,
+            "New Fit Check must clear the ask, got \"\(value)\""
+        )
+        capture("13-new-fit-check-back-to-composer")
+    }
+
+    /// Polled by hand, one second apart, rather than through
+    /// `XCTNSPredicateExpectation`s: those back off until they check only every
+    /// few seconds, and a state reached in the first one would otherwise sit out
+    /// the whole window before the waiter noticed it.
+    private func settledOnAnyTerminalState(_ candidates: XCUIElement...) -> Bool {
+        let deadline = Date().addingTimeInterval(30)
+        while Date() < deadline {
+            if candidates.contains(where: { $0.exists }) { return true }
+            _ = candidates.first?.waitForExistence(timeout: 1)
+        }
+
+        return candidates.contains(where: { $0.exists })
+    }
+
     /// The two actions have to line up, and eyeballing them has already been
     /// wrong twice: `.buttonStyle(.glass)` pads whatever it is handed, so a
     /// height set on the label inside comes out as that height *plus* the
