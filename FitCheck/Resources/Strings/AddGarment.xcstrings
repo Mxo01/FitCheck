@@ -417,6 +417,22 @@
         }
       }
     },
+    "Fit Check doesn't add photos with sexual content or graphic violence. Nothing was saved, and the photo wasn't kept." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fit Check doesn't add photos with sexual content or graphic violence. Nothing was saved, and the photo wasn't kept."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fit Check non aggiunge foto con contenuti sessuali o violenza esplicita. Non è stato salvato nulla e la foto non è stata conservata."
+          }
+        }
+      }
+    },
     "Fit Check names and sorts garments with Apple Intelligence, and it isn't available right now. Your photo is still here. Nothing was saved." : {
       "localizations" : {
         "en" : {
@@ -641,6 +657,22 @@
         }
       }
     },
+    "Or pick a different photo from your library" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Or pick a different photo from your library"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Oppure scegli un’altra foto dalla libreria"
+          }
+        }
+      }
+    },
     "Or pick a photo from your library" : {
       "localizations" : {
         "en" : {
@@ -669,6 +701,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Foto originale"
+          }
+        }
+      }
+    },
+    "Photograph the garment on its own" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Photograph the garment on its own"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Fotografa il capo da solo"
           }
         }
       }
@@ -989,6 +1037,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Il soggetto si confonde con lo sfondo. La foto è ancora qui. Non è stato salvato nulla."
+          }
+        }
+      }
+    },
+    "This photo can't be used" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This photo can't be used"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Questa foto non può essere usata"
           }
         }
       }

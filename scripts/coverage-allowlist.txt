@@ -39,6 +39,7 @@ FitCheck/Services/GarmentClassifier.swift	Vision and the live inference need mod
 FitCheck/Services/GarmentSegmenter.swift	the Vision foreground-instance request and the per-instance masks it returns cannot answer in the unit target; the erosion, feather, margin, soft alpha and largest-instance comparison are CutoutMatte's and are covered there
 FitCheck/Services/Localization.swift	the live model probe default reads the device's own availability answer
 FitCheck/Services/OutfitGenerator.swift	generate past the empty-closet guard awaits the live model
+FitCheck/Services/PhotoSafety.swift	the SensitiveContentAnalysis and Vision adapters answer only against the system's on-device analysis stack, which the unit target cannot produce or fake without faking the framework; the verdict and the PhotoIntake decision above them are pure and tested
 FitCheck/Services/ReminderScheduler.swift	UNUserNotificationCenter calls and storedLocalization await a real authorisation prompt
 FitCheck/Services/WeatherKitProvider.swift	compiled and deliberately unwired: a free provisioning profile cannot carry the WeatherKit entitlement, so it can neither run nor be tested
 FitCheck/Services/WeatherService.swift	the MapKit place namer and the CoreLocation delegate callbacks cannot answer in the unit target
