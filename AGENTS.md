@@ -126,7 +126,7 @@ It is data, not code: [`DemoCloset`](FitCheck/App/DemoCloset.swift) only knows h
 
 Not to be confused with `-seedCloset`, the five-garment fixture the UI tests assert against down to the item count.
 
-The same folder is the classifier's answer key. A Debug build launched with `-classifierBenchmark` classifies all 39 PNGs against `closet.json`, then leaves `classifier-benchmark-<yyyy-MM-dd-HHmmss>.csv` in the app's Documents folder. The file opens with a metadata block — the build commit, the build timestamp, the iOS version, the device model, whether Apple Intelligence was available, the answer language and the input mode — then one row per garment with its truth, prediction and verdict for each field, then the per-field accuracy:
+The same folder is the classifier's answer key. A Debug build launched with `-classifierBenchmark` classifies all 39 PNGs against `closet.json`, then leaves `classifier-benchmark-<yyyy-MM-dd-HHmmss>.csv` in the app's Documents folder. The file opens with a metadata block — the build commit, the build timestamp, the iOS version, the device model, whether Apple Intelligence was available, the answer language and the input mode — then one row per garment, with the key's `name` and the model's `name_predicted` ahead of its truth, prediction and verdict for each field, then the per-measure accuracy:
 
 ```bash
 xcrun devicectl device process launch --device <UDID> com.mxo01.FitCheck -classifierBenchmark
@@ -140,6 +140,8 @@ It needs a device that carries Apple Intelligence, because the model is what doe
 The commit and the timestamp are stamped into the generated `Info.plist` by a `postBuildScripts` phase in [`project.yml`](project.yml), under `FitCheckBuildCommit` and `FitCheckBuildTimestamp`, so a CSV copied off a device says which build produced it instead of leaving the reader to infer it from the date.
 
 **Colours are scored by canonical colour family, not by comparing the free-form names exactly.** The key and the model each answer with whatever words they chose — "navy blue" and "blu navy" are one family in two languages — so the measure asks whether every family the answer key names is covered by the prediction, and a prediction that names an extra family is not a miss: the garment can honestly read as both. The summary carries both readings, `colours_family_coverage` and `colours_family_recall`, because the row question and the per-family question answer different things.
+
+**The name is scored on the words it shares, not on its string.** A name is free text on both sides — the key says "Wool Coat" and the model may answer "navy wool coat" — so `name_tokens` lowercases both, drops punctuation, splits on whitespace and removes duplicates, then counts the key's words the answer carried: `correct` is the words matched, `evaluated` the words the key named, summed over the rows where both sides named something. It is the one measure counted in words rather than garments, and a row either side leaves unnamed is left out of it, so a run on a device without the model reports zero answers rather than zero percent.
 
 ## Constraints that shape the design
 

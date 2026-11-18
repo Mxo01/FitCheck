@@ -9,7 +9,7 @@ import UIKit
 ///
 /// Not a screen for the wearer: it is the baseline the classifier's own work is
 /// measured against — how often the model agrees with `Mocks/closet.json` about
-/// a garment's category, warmth, season, body area, role and colours. The
+/// a garment's name, category, warmth, season, body area, role and colours. The
 /// comparison and the CSV are `ClassifierBenchmark`'s, which is pure and tested;
 /// this file is the half that cannot be — a live model, 39 bundled PNGs and a
 /// folder in the sandbox — so it is compiled into Debug builds alone and
@@ -216,6 +216,7 @@ struct ClassifierBenchmarkView: View {
         case .role: l("Role", table: "Diagnostics")
         case .coloursFamilyCoverage: l("Colours · families covered", table: "Diagnostics")
         case .coloursFamilyRecall: l("Colours · families matched", table: "Diagnostics")
+        case .nameTokens: l("Name · words matched", table: "Diagnostics")
         }
     }
 
@@ -379,6 +380,7 @@ final class ClassifierBenchmarkRunner {
                 name: garment.name,
                 truth: truth,
                 prediction: BenchmarkPrediction(
+                    name: candidate.name,
                     category: candidate.category.rawValue,
                     warmth: candidate.warmth.rawValue,
                     season: candidate.season?.rawValue,

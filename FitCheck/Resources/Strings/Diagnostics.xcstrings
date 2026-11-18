@@ -241,6 +241,22 @@
         }
       }
     },
+    "Name · words matched" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name · words matched"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nome · parole azzeccate"
+          }
+        }
+      }
+    },
     "Not classified: %lld. A garment nobody answered for is left out of the percentages rather than counted as a miss, and the CSV says which and why." : {
       "localizations" : {
         "en" : {
