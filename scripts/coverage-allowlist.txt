@@ -10,7 +10,7 @@
 # entry, is in AGENTS.md under Testing; the two must not disagree.
 #
 # Seeded from the gate measurement on this branch: 304 tests, 48 suites, app
-# target 22.99%.
+# target 23.00%.
 
 FitCheck/App/AppState.swift	99.10% (221/223): the two uncovered lines are 290 (ToastMessage.id) and 315 (Confirmation.id), the compiler-generated UUID() default initialisers, which xccov reports unexecuted although both types are built in covered tests — an instrumentation gap, not untested behaviour; the OutfitGenerating seam's four outcomes are covered through a stub, and Tab.adjacent is covered by TabAdjacencyTests
 FitCheck/App/FitCheckApp.swift	process wiring: container creation and the store opener and deleter need a launched app
