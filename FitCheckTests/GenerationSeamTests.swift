@@ -198,7 +198,7 @@ struct GenerationSeamTests {
 
     private func makeCloset(_ context: ModelContext) -> Closet {
         func garment(_ name: String, _ category: ClothingCategory) -> ClothingItem {
-            let item = ClothingItem(name: name, category: category, warmth: .allSeason)
+            let item = ClothingItem(name: name, category: category, warmth: .light)
             context.insert(item)
             return item
         }

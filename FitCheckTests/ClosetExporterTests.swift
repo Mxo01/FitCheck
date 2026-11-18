@@ -117,7 +117,7 @@ struct ClosetExporterTests {
     func indexDescribesTheArchive() async throws {
         let document = try await index([
             ClothingItem(name: "Tee", category: .tops, warmth: .light),
-            ClothingItem(name: "Jeans", category: .bottoms, warmth: .allSeason),
+            ClothingItem(name: "Jeans", category: .bottoms, warmth: .light),
         ])
 
         #expect(document["app"] as? String == Fixture.appName)

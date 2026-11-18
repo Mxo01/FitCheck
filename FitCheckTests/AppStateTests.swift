@@ -74,7 +74,7 @@ struct AppStateTests {
     private func garment(
         _ context: ModelContext, _ name: String, _ category: ClothingCategory
     ) -> ClothingItem {
-        let item = ClothingItem(name: name, category: category, warmth: .allSeason)
+        let item = ClothingItem(name: name, category: category, warmth: .light)
         context.insert(item)
         return item
     }

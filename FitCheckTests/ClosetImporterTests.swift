@@ -407,6 +407,22 @@ struct ClosetImporterTests {
         ))
     }
 
+    /// An archive exported while the scale still carried "All season" is not an
+    /// archive of unreadable entries: the wearer picked that level, so it comes
+    /// back as the lightest one instead of being dropped.
+    @Test("A warmth written as the retired \"All season\" imports as Light")
+    func retiredWarmthImportsAsLight() throws {
+        let testSubject = try plan([entry(warmth: Warmth.legacyAllSeason)])
+
+        let imported = try #require(testSubject.garments.first)
+        #expect(imported.warmth == .light)
+        #expect(testSubject.summary == ClosetImportSummary(
+            imported: 1,
+            skippedDuplicates: 0,
+            skippedInvalid: 0
+        ))
+    }
+
     @Test("A season, cover or role the app cannot name leaves that field unset")
     func unknownOptionalValuesAreUnset() throws {
         let testSubject = try plan([

@@ -27,7 +27,7 @@ private enum Closet {
 
     static let definitions: [Definition] = [
         Definition(name: "Blue Oxford Shirt", category: .tops, warmth: .light, area: .upperBody),
-        Definition(name: "Navy Chinos", category: .bottoms, warmth: .allSeason, area: .lowerBody),
+        Definition(name: "Navy Chinos", category: .bottoms, warmth: .light, area: .lowerBody),
         Definition(name: "Leather Boots", category: .shoes, warmth: .warm, area: .feet),
     ]
 

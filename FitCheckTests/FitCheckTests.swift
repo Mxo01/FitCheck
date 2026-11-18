@@ -29,6 +29,125 @@ struct CategoryGlyphTests {
     }
 }
 
+// MARK: - Warmth
+
+/// The insulation scale the stylist model judges a garment against.
+///
+/// It used to carry a fifth level, "All season", which answered a question
+/// about the year while sitting in a scale about degrees — and gave the model a
+/// way to skip judging warmth at all. The four that remain are the promise; the
+/// retired spelling is still *read* from stores and exports written while it
+/// existed, and reading it as the lightest level is the rule that keeps those
+/// garments in the closet.
+@Suite("Warmth scale")
+struct WarmthScaleTests {
+
+    /// One level and the word it stores, in the order the vocabulary lists them.
+    /// The stored word is pinned because it is what the model answers with and
+    /// what an export writes.
+    struct Level: Sendable, CustomStringConvertible {
+        let level: Warmth
+        let rawValue: String
+
+        var description: String { rawValue }
+    }
+
+    private static let levels = [
+        Level(level: .light, rawValue: "Light"),
+        Level(level: .midLayer, rawValue: "Mid layer"),
+        Level(level: .warm, rawValue: "Warm"),
+        Level(level: .heavy, rawValue: "Heavy"),
+    ]
+
+    /// A stored string and the level it names, or nothing when the app has no
+    /// case for it.
+    struct StoredReading: Sendable, CustomStringConvertible {
+        let label: String
+        let stored: String?
+        let reads: Warmth?
+
+        var description: String { label }
+    }
+
+    private static let storedReadings = [
+        StoredReading(label: "the lightest level", stored: Warmth.light.rawValue, reads: .light),
+        StoredReading(label: "a mid layer", stored: Warmth.midLayer.rawValue, reads: .midLayer),
+        StoredReading(label: "a warm piece", stored: Warmth.warm.rawValue, reads: .warm),
+        StoredReading(label: "the heaviest level", stored: Warmth.heavy.rawValue, reads: .heavy),
+        StoredReading(
+            label: "the retired all-season level",
+            stored: Warmth.legacyAllSeason,
+            reads: .light
+        ),
+        StoredReading(label: "a word the app never wrote", stored: "Scorching", reads: nil),
+        StoredReading(label: "no stored value at all", stored: nil, reads: nil),
+    ]
+
+    @Test("The scale is the four levels a garment can be read as, and nothing else")
+    func scaleIsTheFourLevels() {
+        let testSubject = Warmth.allCases
+
+        #expect(testSubject == Self.levels.map(\.level))
+        #expect(testSubject.map(\.rawValue) == Self.levels.map(\.rawValue))
+    }
+
+    /// "All season" was a value the model could answer with, and an answer that
+    /// skips the judgement entirely. It must not come back as a case.
+    @Test("No level stores the retired \"All season\"")
+    func noLevelStoresTheRetiredWord() {
+        let testSubject = Warmth.allCases.map(\.rawValue)
+
+        #expect(!testSubject.contains(Warmth.legacyAllSeason))
+    }
+
+    @Test("A stored value reads as the level it names", arguments: Self.storedReadings)
+    func storedValueReadsAsItsLevel(reading: StoredReading) {
+        let testSubject = Warmth.self
+
+        #expect(
+            testSubject.read(reading.stored) == reading.reads,
+            "\(reading.label) did not read as \(String(describing: reading.reads))"
+        )
+    }
+}
+
+// MARK: - Season
+
+/// The stretch of the year a garment is worth suggesting in — the five bands
+/// the classifier's guide pins, read off the photograph beside the warmth.
+@Suite("Season bands")
+struct SeasonBandTests {
+
+    /// One band and the word it stores, in the order the vocabulary lists them.
+    struct Band: Sendable, CustomStringConvertible {
+        let season: Season
+        let rawValue: String
+
+        var description: String { rawValue }
+    }
+
+    private static let bands = [
+        Band(season: .spring, rawValue: "Spring"),
+        Band(season: .summer, rawValue: "Summer"),
+        Band(season: .autumn, rawValue: "Autumn"),
+        Band(season: .winter, rawValue: "Winter"),
+        Band(season: .yearRound, rawValue: "Year-round"),
+    ]
+
+    @Test("The bands are the five the guide offers, and nothing else")
+    func bandsAreTheFiveTheGuideOffers() {
+        let testSubject = Season.allCases
+
+        #expect(testSubject == Self.bands.map(\.season))
+        #expect(testSubject.map(\.rawValue) == Self.bands.map(\.rawValue))
+    }
+
+    @Test("Every band reads back from the word it stores", arguments: Self.bands)
+    func bandReadsBackFromItsWord(band: Band) {
+        #expect(Season(rawValue: band.rawValue) == band.season)
+    }
+}
+
 // MARK: - Model
 
 @MainActor
@@ -65,15 +184,28 @@ struct ClothingItemTests {
     }
 
     /// A raw value that no longer maps to a case must not trap — a schema
-    /// change should never make the closet unopenable.
+    /// change should never make the closet unopenable. The stored level here is
+    /// deliberately not the fallback, so the assertion cannot pass on the value
+    /// the item was built with.
     @Test("Unknown raw values fall back instead of trapping")
     func unknownRawValueFallsBack() {
-        let item = ClothingItem(name: "Mystery", category: .tops, warmth: .light)
+        let item = ClothingItem(name: "Mystery", category: .tops, warmth: .heavy)
         item.categoryRaw = "Umbrellas"
         item.warmthRaw = "Scorching"
 
         #expect(item.category == .tops)
-        #expect(item.warmth == .allSeason)
+        #expect(item.warmth == .light)
+    }
+
+    /// A closet written while the scale still carried "All season" keeps its
+    /// garment: the wearer chose a level, so the retired spelling reads as the
+    /// least insulated one instead of becoming the unknown-value fallback.
+    @Test("A stored warmth written as the retired \"All season\" reads as Light")
+    func retiredWarmthReadsAsLight() {
+        let item = ClothingItem(name: "Jeans", category: .bottoms, warmth: .heavy)
+        item.warmthRaw = Warmth.legacyAllSeason
+
+        #expect(item.warmth == .light)
     }
 
     @Test("Last-worn label reads Never, Today, or a date")
@@ -82,7 +214,7 @@ struct ClothingItemTests {
         #expect(never.lastWornLabel(Self.english) == "Never")
 
         let today = ClothingItem(
-            name: "Jeans", category: .bottoms, warmth: .allSeason, lastWornDate: .now
+            name: "Jeans", category: .bottoms, warmth: .light, lastWornDate: .now
         )
         #expect(today.lastWornLabel(Self.english) == "Today")
 
@@ -104,7 +236,7 @@ struct ClothingItemTests {
         let item = ClothingItem(
             name: "Fiori",
             category: .tops,
-            warmth: .allSeason,
+            warmth: .light,
             imageData: nil,
             originalImageData: original
         )
@@ -156,7 +288,7 @@ struct ClothingItemTests {
     @Test("Outfit orders its items by layering order regardless of insertion")
     func outfitOrdering() throws {
         let context = try makeContext()
-        let shoes = ClothingItem(name: "Sneakers", category: .shoes, warmth: .allSeason)
+        let shoes = ClothingItem(name: "Sneakers", category: .shoes, warmth: .light)
         let top = ClothingItem(name: "Tee", category: .tops, warmth: .light)
         let coat = ClothingItem(name: "Coat", category: .outerwear, warmth: .heavy)
         for item in [shoes, top, coat] { context.insert(item) }
@@ -208,8 +340,8 @@ struct OutfitCatalogueTests {
         let context = try makeContext()
         let closet = [
             snapshot(context, "White Tee", .tops, .light),
-            snapshot(context, "Blue Jeans", .bottoms, .allSeason),
-            snapshot(context, "Sneakers", .shoes, .allSeason),
+            snapshot(context, "Blue Jeans", .bottoms, .light),
+            snapshot(context, "Sneakers", .shoes, .light),
         ]
         let catalogue = OutfitGenerator.Catalogue(closet, limit: 60)
 
@@ -242,7 +374,7 @@ struct OutfitCatalogueTests {
             [
                 snapshot(context, "Merino Crew", .tops, .warm, colours: "Rust", daysSinceWorn: 9),
                 snapshot(context, "Linen Shirt", .tops, .light, colours: "Ecru", daysSinceWorn: nil),
-                snapshot(context, "Black Jeans", .bottoms, .allSeason, colours: "Charcoal", daysSinceWorn: 1),
+                snapshot(context, "Black Jeans", .bottoms, .light, colours: "Charcoal", daysSinceWorn: 1),
             ],
             limit: 60
         )
@@ -299,7 +431,7 @@ struct OutfitCatalogueTests {
         let catalogue = OutfitGenerator.Catalogue(
             [
                 snapshot(context, "White Tee", .tops, .light),
-                snapshot(context, "Blue Jeans", .bottoms, .allSeason),
+                snapshot(context, "Blue Jeans", .bottoms, .light),
             ],
             limit: 60
         )
@@ -323,8 +455,8 @@ struct OutfitOutcomeTests {
     private func closet(_ context: ModelContext) -> [GarmentSnapshot] {
         [
             ("White Tee", ClothingCategory.tops, Warmth.light),
-            ("Blue Jeans", .bottoms, .allSeason),
-            ("Sneakers", .shoes, .allSeason),
+            ("Blue Jeans", .bottoms, .light),
+            ("Sneakers", .shoes, .light),
         ].map { name, category, warmth in
             let item = ClothingItem(name: name, category: category, warmth: warmth)
             context.insert(item)
@@ -434,9 +566,9 @@ struct StylistPromptTests {
     }
 
     private func garment(_ context: ModelContext, _ name: String, _ category: ClothingCategory) -> GarmentSnapshot {
-        let item = ClothingItem(name: name, category: category, warmth: .allSeason)
+        let item = ClothingItem(name: name, category: category, warmth: .light)
         context.insert(item)
-        return GarmentSnapshot(id: item.persistentModelID, name: name, category: category, warmth: .allSeason, daysSinceWorn: nil)
+        return GarmentSnapshot(id: item.persistentModelID, name: name, category: category, warmth: .light, daysSinceWorn: nil)
     }
 
     private var weather: WeatherSnapshot {
@@ -1002,8 +1134,8 @@ struct GarmentAttributeTests {
         let context = try makeContext()
         let garments = [
             ClothingItem(name: "Tee", category: .tops, warmth: .light, bodyArea: .upperBody),
-            ClothingItem(name: "Jeans", category: .bottoms, warmth: .allSeason, bodyArea: .lowerBody),
-            ClothingItem(name: "Sneakers", category: .shoes, warmth: .allSeason, bodyArea: .feet),
+            ClothingItem(name: "Jeans", category: .bottoms, warmth: .light, bodyArea: .lowerBody),
+            ClothingItem(name: "Sneakers", category: .shoes, warmth: .light, bodyArea: .feet),
             ClothingItem(name: "Wool Scarf", category: .scarves, warmth: .warm,
                          season: .winter, bodyArea: .neck, role: .accessory),
         ]

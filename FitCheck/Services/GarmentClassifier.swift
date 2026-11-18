@@ -41,13 +41,13 @@ struct GarmentDescription {
     var category: String
 
     @Guide(
-        description: "How much insulation it provides",
+        description: "How much insulation it provides — a linen shirt is Light, a jumper over a shirt is Mid layer, a wool coat is Warm, a down parka is Heavy",
         .anyOf(Warmth.allCases.map(\.rawValue))
     )
     var warmth: String
 
     @Guide(
-        description: "The part of the year it is worth suggesting in",
+        description: "The part of the year it is worth suggesting in — a light jacket is Spring, linen and shorts are Summer, a woollen jumper or a trench is Autumn, a parka and boots are Winter, jeans and sneakers are Year-round",
         .anyOf(Season.allCases.map(\.rawValue))
     )
     var season: String
@@ -252,7 +252,9 @@ struct GarmentClassifier {
         • say what is visibly true of the garment — how it is made, what it looks \
         made of — before deciding anything about it;
         • decide what kind of garment it is, and what part of the body it covers;
-        • decide how warm it is to wear, and the part of the year to suggest it in;
+        • decide how warm it is to wear, and the part of the year to suggest it in — \
+        the warmth and season entries under VOCABULARY say which garments belong \
+        to each;
         • decide whether a complete outfit needs one of these ("Essential"), whether \
         it goes over them when the day is cold ("Layer"), or whether it is only \
         worn when the weather or the occasion invites it ("Accessory");
@@ -274,7 +276,7 @@ struct GarmentClassifier {
         then the garment. Two or three words. No punctuation, no brand names.
         """
 
-    /// Every value the three guides pin, one line each, with a one-line
+    /// Every value the five guides pin, one line each, with a one-line
     /// meaning: a model told that "Belts" exists is still guessing what this
     /// app means by "Waist", and a guess about a stored value is a wrong answer
     /// the review screen has to undo.
@@ -284,6 +286,8 @@ struct GarmentClassifier {
     static var vocabulary: String {
         [
             block("category", ClothingCategory.allCases.map { "• \($0.rawValue): \(definition(of: $0))" }),
+            block("warmth", Warmth.allCases.map { "• \($0.rawValue): \(definition(of: $0))" }),
+            block("season", Season.allCases.map { "• \($0.rawValue): \(definition(of: $0))" }),
             block("bodyArea", BodyArea.allCases.map { "• \($0.rawValue): \(definition(of: $0))" }),
             block("role", GarmentRole.allCases.map { "• \($0.rawValue): \(definition(of: $0))" }),
         ].joined(separator: "\n\n")
@@ -305,6 +309,25 @@ struct GarmentClassifier {
         case .jewellery: "a ring, necklace, earring or bracelet"
         case .belts: "a belt worn at the waist over the bottoms"
         case .socks: "hosiery worn on the feet inside shoes"
+        }
+    }
+
+    private static func definition(of warmth: Warmth) -> String {
+        switch warmth {
+        case .light: "the lightest level — a linen shirt or a T-shirt"
+        case .midLayer: "worn over a shirt — a jumper over a shirt"
+        case .warm: "a warm piece — a wool coat or a thick knit"
+        case .heavy: "the heaviest level — a down parka or a padded coat"
+        }
+    }
+
+    private static func definition(of season: Season) -> String {
+        switch season {
+        case .spring: "mild weather — a light jacket"
+        case .summer: "hot weather — linen or shorts"
+        case .autumn: "cool weather — a woollen jumper or a trench"
+        case .winter: "cold weather — a parka or boots"
+        case .yearRound: "worn in any season — jeans, sneakers, belts or socks"
         }
     }
 

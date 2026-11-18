@@ -48,7 +48,7 @@ struct OutfitCollageTests {
             case .coat: .heavy
             case .tee, .shirt: .light
             case .scarf: .warm
-            case .jeans, .sneakers, .belt: .allSeason
+            case .jeans, .sneakers, .belt: .light
             }
         }
     }

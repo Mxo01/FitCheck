@@ -206,7 +206,7 @@ struct AddGarmentFlow: View {
         app.candidate = GarmentCandidate(
             name: l("New Garment", table: "AddGarment"),
             category: .tops,
-            warmth: .allSeason,
+            warmth: .light,
             // Left unset rather than guessed: the wearer can fill them in,
             // and the stylist judges an unset garment from the rest.
             season: nil,

@@ -221,7 +221,7 @@ struct FitCheckApp: App {
         ("Denim Jacket", .outerwear, .midLayer, "Indigo, Stone"),
         ("Beige Sweater", .tops, .warm, "Sand"),
         ("White Tee", .tops, .light, "White"),
-        ("Dark Trousers", .bottoms, .allSeason, "Charcoal"),
-        ("White Sneakers", .shoes, .allSeason, "White"),
+        ("Dark Trousers", .bottoms, .light, "Charcoal"),
+        ("White Sneakers", .shoes, .light, "White"),
     ]
 }
