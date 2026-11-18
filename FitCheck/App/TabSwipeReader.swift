@@ -17,6 +17,19 @@ import UIKit
 /// rather than competing for the drag. Nothing it refuses is cancelled or
 /// delayed: the view that owns the drag keeps it whole.
 ///
+/// Which touches those are is not decided here: `TabSwipePolicy` holds the rule
+/// as traits in and verdict out, so the rule is unit-tested and this file only
+/// fills the traits in from the view hierarchy it is looking at. Everything the
+/// policy allows is the shell's, including the closet's grid and list — they
+/// scroll vertically, not sideways, and their cards claim nothing.
+///
+/// The closet's garment-card drag is the one surface deliberately *not*
+/// modelled. A card's press-and-drag selection is its own recogniser and takes
+/// the touch before a window recogniser can be handed it, so refusing it here
+/// would only mean refusing the grid around it — and that would leave the
+/// closet without the swipe at all. The card keeps its drag; a swipe across the
+/// closet starts on its plain bands, as the UI test does.
+///
 /// Under VoiceOver and Switch Control a one-finger sideways drag is how the
 /// screen is read, so the recognisers stay out of it entirely and the bar
 /// remains their way across.
@@ -104,7 +117,6 @@ struct TabSwipeReader: UIViewRepresentable {
             guard swipe.state == .ended,
                   let travel = swipe.horizontalTravel,
                   travel >= Self.minimumTravel,
-                  !Self.isReadingScreen,
                   let step = Self.steps.first(where: { $0.direction == swipe.direction })?.step
             else { return }
 
@@ -138,9 +150,8 @@ struct TabSwipeReader: UIViewRepresentable {
             _ gestureRecognizer: UIGestureRecognizer,
             shouldReceive touch: UITouch
         ) -> Bool {
-            guard !Self.isReadingScreen else { return false }
             guard let view = touch.view else { return false }
-            return !Self.ownsTheDrag(view) && !Self.isUnderAPresentation(view)
+            return TabSwipePolicy.verdict(for: Self.traits(for: view)) == .takesTheStep
         }
 
         /// A one-finger sideways drag reads the screen under these, so the
@@ -149,24 +160,33 @@ struct TabSwipeReader: UIViewRepresentable {
             UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning
         }
 
-        /// Whether the view under the finger — or anything it sits in — already
-        /// answers this drag itself.
-        private static func ownsTheDrag(_ view: UIView) -> Bool {
+        /// Everything the policy asks about the surface under the finger,
+        /// measured from the view and the views it sits in.
+        ///
+        /// The saved looks are recognised by identifier rather than by type:
+        /// every `List` row is a collection-view cell, and refusing the type
+        /// would refuse the closet's grid and list along with them.
+        private static func traits(for view: UIView) -> TabSwipePolicy.Traits {
+            var traits = TabSwipePolicy.Traits(
+                readsTheScreen: isReadingScreen,
+                isUnderAPresentation: isUnderAPresentation(view)
+            )
+
             var current: UIView? = view
             while let candidate = current {
-                // A `List` row is a collection-view cell and a `UITableView`
-                // row is a table cell: both carry `swipeActions`, which is a
-                // sideways drag the row owns from the first points of it. The
-                // saved looks are exactly this, so they are refused whole
-                // rather than probed for a configuration the row keeps private.
-                if candidate is UICollectionViewCell || candidate is UITableViewCell { return true }
-                if candidate is UITabBar { return true }
-                if candidate is UISlider { return true }
+                if candidate is UISlider { traits.isSlider = true }
+                if candidate is UITabBar { traits.isTabBar = true }
+                if candidate.accessibilityIdentifier == TabSwipePolicy.savedOutfitsListIdentifier {
+                    traits.isSavedOutfitsList = true
+                }
                 if let scrollView = candidate as? UIScrollView,
-                   scrollsHorizontally(scrollView) { return true }
+                   scrollsHorizontally(scrollView) {
+                    traits.isHorizontalScroller = true
+                }
                 current = candidate.superview
             }
-            return false
+
+            return traits
         }
 
         /// A scroll view is the finger's when it can move sideways: the closet's

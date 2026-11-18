@@ -4,8 +4,9 @@ import XCTest
 /// both ends, and nothing that already owns a sideways drag loses it.
 ///
 /// The bar is the app's, so the tab selection is read the way a person reads it:
-/// the bar's own selected item, and the first thing the tab draws. English is
-/// forced by the suite rather than inherited from the booted simulator.
+/// the bar's own selected item, and the first thing the tab draws. The language
+/// comes from the simulator, which the run sets to English: the app's own
+/// language setting follows the device, and forcing it here would hide that.
 final class TabSwipeUITests: XCTestCase {
 
     /// The four tabs, in the order the bar draws them — which is also the order
@@ -53,7 +54,6 @@ final class TabSwipeUITests: XCTestCase {
         app = XCUIApplication()
         app.launchArguments += [
             "-uiTesting", "-seedCloset",
-            "-AppleLanguages", "(en)",
             "-AppleLocale", "en_US",
         ]
         app.launch()
@@ -160,7 +160,7 @@ final class TabSwipeUITests: XCTestCase {
         app.launchArguments =
             ["-uiTesting", "-seedCloset"]
             + typeSetting
-            + ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
+            + ["-AppleLocale", "en_US"]
         app.launch()
     }
 
@@ -228,6 +228,47 @@ final class TabSwipeUITests: XCTestCase {
         swipeContent(.back)
         assertSelected(.home)
         capture("55-swipe-before-first-tab")
+    }
+
+    // MARK: - Content the shell takes
+
+    /// The closet's count band is plain content, so a sideways drag across it
+    /// asks for the next tab.
+    ///
+    /// The band is the line the tab draws above its cards, beside the layout
+    /// toggle, and it is what the refusal rule has to keep: the saved look rows
+    /// are the only list the shell stands aside for, and a rule written as
+    /// "every collection-view cell keeps the drag" would leave this dead. The
+    /// cards below it are the carve-out — their press-and-drag starts selection
+    /// and takes the touch before the window recogniser is offered it — so the
+    /// drag starts on the count line instead.
+    func testSwipingAcrossTheClosetCountBandTakesTheStep() {
+        tabButton(.closet).tap()
+        assertSelected(.closet)
+
+        let count = app.staticTexts[Tab.closet.marker].firstMatch
+        XCTAssertTrue(
+            count.waitForExistence(timeout: 10),
+            "The closet should draw its count band"
+        )
+        XCTAssertTrue(
+            count.isHittable,
+            "The count band should be on screen without scrolling"
+        )
+
+        // The finger comes down on the count line and leaves for the leading
+        // edge, so the drag is longer than the shell's threshold and stays on
+        // the band the whole way.
+        let band = count.frame.midY / app.frame.height
+        let start = count.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: band))
+        start.press(
+            forDuration: 0.05, thenDragTo: end,
+            withVelocity: .fast, thenHoldForDuration: 0
+        )
+
+        assertSelected(.outfits)
+        capture("55-closet-count-band-takes-the-step")
     }
 
     // MARK: - Controls that keep their own drag
@@ -358,8 +399,10 @@ final class TabSwipeUITests: XCTestCase {
         capture("55-sheet-keeps-the-tab")
     }
 
-    /// The bar's lens follows a finger across the bar by itself. Whatever it
-    /// settles on, the shell must not take a second step past it.
+    /// The bar's lens follows a finger across the bar by itself. The drag lands
+    /// on Outfits, and that — exactly one step — is what the shell must leave
+    /// it at: proving only "not Settings" would pass even if the shell never
+    /// received the drag at all.
     func testDraggingAcrossTheBarTakesOnlyTheBarsStep() {
         tabButton(.closet).tap()
         assertSelected(.closet)
@@ -368,6 +411,9 @@ final class TabSwipeUITests: XCTestCase {
         let to = tabButton(.outfits).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         from.press(forDuration: 0.1, thenDragTo: to)
 
+        // The bar picked Outfits itself; the shell adding its own step would
+        // have carried the selection on to Settings.
+        assertSelected(.outfits)
         XCTAssertFalse(
             app.tabBars.buttons[Tab.settings.rawValue].firstMatch.isSelected,
             "The shell must not advance past the tab the bar itself chose"
