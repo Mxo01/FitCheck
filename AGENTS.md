@@ -30,6 +30,11 @@ git push -u origin feat/outfit-generator && gh pr create
 **Every piece of work lives on its own branch**, named `feat/<name>`,
 `fix/<name>`, or `chore/<name>`. Never work directly on `main`.
 
+CI test jobs run only on pull requests into `main`: a push to a branch or to
+`main` starts no test run. Run the full unit suite locally before every push —
+the PR check is the second opinion, not the first. Secret scanning is the
+exception: it runs on every commit and every push.
+
 `main` is PR-only. A [`pre-push`](.githooks/pre-push) hook blocks direct pushes
 to it. This is a *local* guardrail: server-side branch protection is
 unavailable on this repository because GitHub only offers it for public repos

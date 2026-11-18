@@ -1,5 +1,6 @@
 name: gitleaks
 
+# Secret scanning runs on every push and every pull request, not only on PRs.
 on:
   push:
   pull_request:
