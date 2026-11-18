@@ -27,6 +27,40 @@ final class HomeUITests: XCTestCase {
         add(attachment)
     }
 
+    /// Swipes to the end of a state taller than the screen.
+    ///
+    /// Past the last row a swipe only bounces, so a fixed count reaches the end
+    /// from the first paint; what decides whether that end is actually clear is
+    /// the assertion after it.
+    private func scrollToTheEnd(
+        times: Int = 6,
+        velocity: XCUIGestureVelocity = .default
+    ) {
+        let scroll = app.scrollViews.firstMatch
+        guard scroll.exists else { return }
+        for _ in 0..<times { scroll.swipeUp(velocity: velocity) }
+    }
+
+    /// The last row of a state has to end above the floating tab bar once the
+    /// column is scrolled. The bar sits over the content rather than beside it,
+    /// so a clearance short of the bar's height does not crowd the copy — it
+    /// hides it.
+    private func assertClearsTheTabBar(
+        _ element: XCUIElement,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        let bar = app.tabBars.firstMatch
+        XCTAssertTrue(bar.exists, "The tab bar should be on screen", file: file, line: line)
+        XCTAssertLessThanOrEqual(
+            element.frame.maxY,
+            bar.frame.minY,
+            "The last row must end above the tab bar, not under it",
+            file: file,
+            line: line
+        )
+    }
+
     /// The eight examples the composer offers, in the order they are drawn.
     private static let exampleChips = [
         "Dinner out", "Office day", "Rain", "Gym", "Hike", "Snow", "Beach", "Dressy"
@@ -116,24 +150,221 @@ final class HomeUITests: XCTestCase {
         }
     }
 
-    /// New Fit Check's one promise, whatever the run left on screen: the empty
-    /// composer comes back with its ask cleared.
-    ///
-    /// The empty store is the way in that needs no model — `OutfitGenerator`
-    /// answers an empty closet before it ever asks Apple Intelligence — so this
-    /// test cannot skip and is worth having on any machine. English is forced in
-    /// its own launch arguments rather than read from the simulator: every
-    /// string it looks for is the English one, and a simulator set to Italian
-    /// would fail a test the app is not responsible for.
-    func testNewFitCheckReturnsTheEmptyComposer() {
+    // MARK: - What replaces the composer
+
+    /// The two type settings every state below is captured in: the platform's
+    /// own setting, and the largest accessibility size, where a card that
+    /// clipped its own rows instead of growing would show it.
+    private static let typeSettings: [(name: String, arguments: [String])] = [
+        ("default", []),
+        (
+            "ax5",
+            ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        )
+    ]
+
+    /// Where Style Me ended up. Which one it is is the generator's answer —
+    /// the model's, or the empty-closet guard's — not something a test arranges.
+    private enum Terminal {
+        case look
+        case noMatch
+        case unavailable
+        case none
+    }
+
+    /// Relaunches with arguments of this test's own: the class seeds a closet,
+    /// and a test that needs the empty store has to leave it behind. English is
+    /// forced here rather than read from the simulator — every string below is
+    /// the English one, and a simulator set to Italian would fail a test the app
+    /// is not responsible for.
+    private func relaunch(seeded: Bool, extra: [String] = [], typeSetting: [String]) {
         app.terminate()
         app = XCUIApplication()
-        app.launchArguments = [
-            "-uiTesting",
-            "-AppleLanguages", "(en)",
-            "-AppleLocale", "en_US"
-        ]
+        app.launchArguments =
+            ["-uiTesting"]
+            + (seeded ? ["-seedCloset"] : [])
+            + extra
+            + typeSetting
+            + ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"]
         app.launch()
+    }
+
+    /// Polled by hand, one second apart, rather than through
+    /// `XCTNSPredicateExpectation`s: those back off until they check only every
+    /// few seconds, and a state reached in the first one would otherwise sit out
+    /// the whole window before the waiter noticed it.
+    private func awaitTerminalState(timeout: TimeInterval = 30) -> Terminal {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if app.buttons["Skip"].firstMatch.exists { return .look }
+            if app.otherElements["ai-unavailable"].firstMatch.exists { return .unavailable }
+            if app.staticTexts["No full look for today"].firstMatch.exists { return .noMatch }
+            _ = app.buttons["Skip"].firstMatch.waitForExistence(timeout: 1)
+        }
+
+        return .none
+    }
+
+    /// The empty composer: its headline and its one action.
+    private func assertComposerIsBack(
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        XCTAssertTrue(
+            app.staticTexts["Ready for a Fit Check?"].waitForExistence(timeout: 10),
+            "The empty composer must be back",
+            file: file,
+            line: line
+        )
+        XCTAssertTrue(
+            app.buttons["Style Me"].exists,
+            "The composer's one action must be back",
+            file: file,
+            line: line
+        )
+    }
+
+    /// The loading card lists what the model is reading and nothing else: no
+    /// action on it can be taken, so none is drawn. `-holdGeneration` puts a
+    /// wait in front of the real request, which is what keeps the state on
+    /// screen long enough to be read and captured.
+    func testLoadingOffersNoneOfTheLookActions() {
+        for setting in Self.typeSettings {
+            relaunch(seeded: true, extra: ["-holdGeneration"], typeSetting: setting.arguments)
+
+            XCTAssertTrue(
+                app.buttons["Style Me"].firstMatch.waitForExistence(timeout: 10),
+                "The composer should be the first screen"
+            )
+            app.buttons["Style Me"].firstMatch.tap()
+
+            XCTAssertTrue(
+                app.staticTexts["Apple Intelligence is styling…"].waitForExistence(timeout: 5),
+                "Style Me must land on the loading card"
+            )
+            XCTAssertFalse(app.buttons["Skip"].exists, "The wait must not offer a look to skip")
+            XCTAssertFalse(app.buttons["Save outfit"].exists, "There is no look to save yet")
+            XCTAssertFalse(
+                app.buttons["newFitCheck"].exists,
+                "The tab bar is the way back, not a button under the card"
+            )
+            XCTAssertFalse(
+                app.buttons["Show a partial look"].exists,
+                "The wait has no partial look to offer"
+            )
+
+            capture("14-loading-\(setting.name)")
+            // The card is taller than the screen at the accessibility sizes, so
+            // the rows under the fold are only readable if the scroll can carry
+            // them clear of the bar.
+            scrollToTheEnd(times: 3, velocity: .fast)
+            assertClearsTheTabBar(
+                app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "garment")).firstMatch
+            )
+            capture("14-loading-\(setting.name)-scrolled")
+        }
+    }
+
+    /// The unavailable screen is a dead end by design, so it offers no look
+    /// action: there is no look to skip or keep. Which model answer this run
+    /// gets is the device's business — a machine that carries Apple
+    /// Intelligence lands on a look instead, and that is a skip, not a failure.
+    func testUnavailableOffersNoLookActions() throws {
+        for setting in Self.typeSettings {
+            relaunch(seeded: true, typeSetting: setting.arguments)
+
+            XCTAssertTrue(
+                app.buttons["Style Me"].firstMatch.waitForExistence(timeout: 10),
+                "The composer should be the first screen"
+            )
+            app.buttons["Style Me"].firstMatch.tap()
+
+            switch awaitTerminalState() {
+            case .unavailable:
+                break
+            case .look:
+                capture("15-unavailable-not-reached-\(setting.name)")
+                throw XCTSkip("Apple Intelligence answers on this machine, so its absence cannot be shown.")
+            default:
+                XCTFail("Style Me settled on neither a look nor a reason")
+                return
+            }
+
+            XCTAssertFalse(app.buttons["Skip"].exists, "An unreachable model has no look to skip")
+            XCTAssertFalse(app.buttons["Save outfit"].exists, "An unreachable model has no look to save")
+            XCTAssertFalse(
+                app.buttons["newFitCheck"].exists,
+                "The tab bar is the way back, not a button on the screen"
+            )
+
+            capture("15-unavailable-\(setting.name)")
+            // The reason and the way out are the whole screen, so neither may
+            // end under the bar.
+            scrollToTheEnd()
+            assertClearsTheTabBar(app.buttons["Open your closet"].firstMatch)
+            capture("15-unavailable-\(setting.name)-scrolled")
+        }
+    }
+
+    /// An empty closet is answered before the model is ever asked, so this test
+    /// needs no Apple Intelligence and cannot skip. The tap says why nothing can
+    /// be built, and the screen that follows offers no partial look, because
+    /// there are no garments to put in one.
+    func testEmptyClosetSaysWhyThereIsNoLook() {
+        for setting in Self.typeSettings {
+            relaunch(seeded: false, typeSetting: setting.arguments)
+
+            XCTAssertTrue(
+                app.buttons["Style Me"].firstMatch.waitForExistence(timeout: 10),
+                "The composer should be the first screen"
+            )
+            app.buttons["Style Me"].firstMatch.tap()
+
+            let toast = app.staticTexts
+                .matching(NSPredicate(format: "label CONTAINS %@", "No clothes yet"))
+                .firstMatch
+            XCTAssertTrue(
+                toast.waitForExistence(timeout: 5),
+                "Styling an empty closet must say there is nothing to style"
+            )
+            let advice = app.staticTexts
+                .matching(NSPredicate(format: "label CONTAINS %@", "Add a garment to create a look."))
+                .firstMatch
+            XCTAssertTrue(advice.exists, "The toast's second line says what to do about it")
+
+            // Read while it is up: the toast lives for 3.2 seconds and the
+            // no-match screen behind it is reached in one, so the capture that
+            // follows the state would otherwise miss the message entirely.
+            capture("16-empty-closet-toast-\(setting.name)")
+
+            XCTAssertTrue(
+                app.staticTexts["No full look for today"].waitForExistence(timeout: 30),
+                "An empty closet settles on the no-match screen"
+            )
+            XCTAssertFalse(
+                app.buttons["Show a partial look"].exists,
+                "An empty closet has no partial look to show"
+            )
+            XCTAssertFalse(
+                app.buttons["newFitCheck"].exists,
+                "The tab bar is the way back, not a button on the screen"
+            )
+
+            capture("16-empty-closet-\(setting.name)")
+            // The explanation is the whole point of this screen, and at AX5 it
+            // is taller than the viewport: it must be readable at the end of
+            // the scroll, not left running under the bar.
+            scrollToTheEnd()
+            assertClearsTheTabBar(app.buttons["Add a garment"].firstMatch)
+            capture("16-empty-closet-\(setting.name)-scrolled")
+        }
+    }
+
+    /// The way back to the composer is the tab that is already selected — no
+    /// screen carries a New Fit Check button any more. Whatever the run left on
+    /// screen, the composer comes back with its ask cleared.
+    func testRetappingTheFitCheckTabReturnsTheComposer() {
+        relaunch(seeded: true, typeSetting: [])
 
         XCTAssertTrue(
             app.staticTexts["Ready for a Fit Check?"].waitForExistence(timeout: 10),
@@ -161,53 +392,64 @@ final class HomeUITests: XCTestCase {
         )
 
         app.buttons["Style Me"].firstMatch.tap()
-
-        // The three screens that replace the composer. The empty store reaches
-        // no-match, the other two are waited for as well: which one a run lands
-        // on is the generator's answer, not something this test arranges.
-        let look = app.buttons["Skip"].firstMatch
-        let unavailable = app.otherElements["ai-unavailable"].firstMatch
-        let noMatch = app.staticTexts["No full look for today"].firstMatch
-        XCTAssertTrue(
-            settledOnAnyTerminalState(look, unavailable, noMatch),
+        XCTAssertNotEqual(
+            awaitTerminalState(),
+            .none,
             "Style Me settled on neither a look nor a reason"
         )
 
-        let newFitCheck = app.buttons["newFitCheck"].firstMatch
-        XCTAssertTrue(
-            newFitCheck.waitForExistence(timeout: 5),
-            "The screen that replaced the composer must offer New Fit Check"
-        )
-        if !newFitCheck.isHittable { app.swipeUp() }
-        newFitCheck.tap()
+        app.tabBars.buttons["Fit Check"].firstMatch.tap()
 
-        XCTAssertTrue(
-            app.staticTexts["Ready for a Fit Check?"].waitForExistence(timeout: 10),
-            "New Fit Check must hand the empty composer back"
-        )
-
+        assertComposerIsBack()
         let cleared = app.textFields.firstMatch
         XCTAssertTrue(cleared.waitForExistence(timeout: 5), "The composer field should be back")
         let value = cleared.value as? String ?? ""
         XCTAssertTrue(
             value.isEmpty || value == placeholder,
-            "New Fit Check must clear the ask, got \"\(value)\""
+            "The tab tap must clear the ask, got \"\(value)\""
         )
-        capture("13-new-fit-check-back-to-composer")
+        capture("17-retap-back-to-composer")
     }
 
-    /// Polled by hand, one second apart, rather than through
-    /// `XCTNSPredicateExpectation`s: those back off until they check only every
-    /// few seconds, and a state reached in the first one would otherwise sit out
-    /// the whole window before the waiter noticed it.
-    private func settledOnAnyTerminalState(_ candidates: XCUIElement...) -> Bool {
-        let deadline = Date().addingTimeInterval(30)
-        while Date() < deadline {
-            if candidates.contains(where: { $0.exists }) { return true }
-            _ = candidates.first?.waitForExistence(timeout: 1)
-        }
+    /// A re-tap resets the Fit Check tab and only that tab. Tapping the selected
+    /// Settings tab is Settings' business, and the look waiting on Fit Check is
+    /// still there when the wearer comes back to it — the switch back is not a
+    /// re-tap, so nothing is cleared.
+    func testRetappingAnotherTabLeavesTheLookAlone() {
+        relaunch(seeded: true, typeSetting: [])
 
-        return candidates.contains(where: { $0.exists })
+        XCTAssertTrue(
+            app.buttons["Style Me"].firstMatch.waitForExistence(timeout: 10),
+            "The composer should be the first screen"
+        )
+        app.buttons["Style Me"].firstMatch.tap()
+
+        let terminal = awaitTerminalState()
+        XCTAssertNotEqual(terminal, .none, "Style Me settled on neither a look nor a reason")
+
+        let settings = app.tabBars.buttons["Settings"].firstMatch
+        settings.tap()
+        XCTAssertTrue(
+            app.staticTexts["Appearance"].waitForExistence(timeout: 10),
+            "The Settings tab should come up"
+        )
+        settings.tap()
+        XCTAssertTrue(
+            app.staticTexts["Appearance"].exists,
+            "Re-tapping Settings must leave Settings up"
+        )
+
+        app.tabBars.buttons["Fit Check"].firstMatch.tap()
+
+        XCTAssertFalse(
+            app.staticTexts["Ready for a Fit Check?"].waitForExistence(timeout: 2),
+            "Only a re-tap on Fit Check resets it, and this was a switch"
+        )
+        XCTAssertEqual(
+            awaitTerminalState(timeout: 5),
+            terminal,
+            "The state this tab was left in must survive a re-tap elsewhere"
+        )
     }
 
     /// The two actions have to line up, and eyeballing them has already been

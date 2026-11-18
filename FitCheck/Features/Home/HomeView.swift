@@ -29,7 +29,14 @@ struct HomeView: View {
     /// pill, and the platform's inset puts the content under it, not clear of
     /// it. Scaled because the row and the pill grow with the type size,
     /// conditional because a result that fits must keep the layout it has today.
-    @ScaledMetric(relativeTo: .body) private var bottomClearance: CGFloat = 16
+    ///
+    /// The 26pt base is the composer's, and for the same measured reason: at AX5
+    /// the floating pill covers the last ~65pt of a scrolled column, and this
+    /// base scales to ~73.4pt on the body curve, which leaves ~8pt of air. It
+    /// read 16pt first — ~45pt at AX5 — and the captures showed the no-match
+    /// explanation, the unavailable message and the loading card's last rows
+    /// running under the bar with the end of the scroll still short of clear.
+    @ScaledMetric(relativeTo: .body) private var bottomClearance: CGFloat = 26
 
     var body: some View {
         VStack(spacing: 0) {
@@ -116,6 +123,17 @@ struct HomeView: View {
     /// neutral day and the result card says so, rather than leaving the user
     /// with a button that refuses to do anything.
     private func generate(_ occasion: String?) {
+        // An empty closet still runs — the model's no-match screen explains it
+        // and offers the way to the camera — but the run is over before it
+        // starts, so the reason is said at the tap rather than only after the
+        // wait for an answer that cannot come.
+        if items.isEmpty {
+            app.showToast(
+                .info,
+                l("No clothes yet", table: "Home"),
+                l("Add a garment to create a look.", table: "Home")
+            )
+        }
         app.generate(
             items: items,
             weather: weather.effectiveSnapshot,

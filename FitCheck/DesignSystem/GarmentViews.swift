@@ -395,6 +395,12 @@ struct ToastView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 13)
         .glassEffect(.regular, in: .rect(cornerRadius: 20))
+        // The card under the glass, not instead of it: on its own the glass is
+        // translucent enough that the header's date read straight through the
+        // toast's own two lines at AX5, leaving the two interleaved and neither
+        // legible. A toast lands over whatever the screen was showing, so it
+        // has to be its own ground.
+        .background(theme.card, in: .rect(cornerRadius: 20))
         // Enters from the top edge it now sits against.
         .transition(.move(edge: .top).combined(with: .opacity))
         // Announced as one sentence: the confirmation and what it confirmed
