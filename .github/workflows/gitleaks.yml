@@ -1,10 +1,9 @@
 name: gitleaks
 
-# Pull requests into main only. A feature-branch push is covered by its PR;
-# main is guarded by the pre-push hook and the same PR scan.
+# Secret scanning runs on every push and every pull request, not only on PRs.
 on:
+  push:
   pull_request:
-    branches: [main]
 
 # On a pull_request event the action lists the PR's commits to decide what to
 # scan, which the default read-only token can't do — the job died on a 403
