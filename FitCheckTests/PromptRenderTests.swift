@@ -686,8 +686,9 @@ struct GarmentCatalogueTests {
     }
 
     /// A garment saved before the classifier could read anything off the
-    /// photograph: what was never recorded stays unset, so the stylist judges
-    /// the garment from its category and name.
+    /// photograph: the season and the covered area were never recorded, so the
+    /// stylist judges the garment from its category and name. The role is not
+    /// part of that gap — the category decides it.
     private enum Unrecorded {
         static let name = "Plain T-shirt"
         static let category = ClothingCategory.tops
@@ -761,7 +762,7 @@ struct GarmentCatalogueTests {
     }
 
     @MainActor
-    @Test("An unrecorded garment snapshots as unset, never as a default")
+    @Test("An unrecorded garment snapshots its readings as unset and its category's role")
     func unrecordedGarmentSnapshotsAsUnset() throws {
         let testSubject = GarmentSnapshot.self
         let store = try makeStore()
@@ -779,7 +780,10 @@ struct GarmentCatalogueTests {
         #expect(snapshot.warmth == Unrecorded.warmth)
         #expect(snapshot.season == nil, "an unset season came across as a reading")
         #expect(snapshot.bodyArea == nil, "an unset body area came across as a reading")
-        #expect(snapshot.role == nil, "an unset role came across as a reading")
+        #expect(
+            snapshot.role == Unrecorded.category.role,
+            "an untouched role did not come across as the one its category implies"
+        )
         #expect(snapshot.colours.isEmpty)
         #expect(snapshot.daysSinceWorn == nil, "a garment never worn reported a day count")
     }
@@ -788,9 +792,10 @@ struct GarmentCatalogueTests {
 
     /// Unrecorded is a fact the model is told, not a gap it fills with a
     /// default: it reads "unrecorded" as "judge this garment from its category
-    /// and name".
+    /// and name". The role is not unrecorded — the category decides it — so the
+    /// model reads the part the garment plays even when nobody has described it.
     @MainActor
-    @Test("A garment nobody described is listed as unrecorded, never as a default")
+    @Test("A garment nobody described is listed as unrecorded, with the role its category implies")
     func unrecordedGarmentIsListedAsUnrecorded() throws {
         let testSubject = OutfitGenerator.Catalogue.self
         let store = try makeStore()
@@ -814,7 +819,7 @@ struct GarmentCatalogueTests {
             Unrecorded.warmth.label,
             Listing.unrecorded,
             Listing.unrecorded,
-            Listing.unrecorded,
+            Unrecorded.category.role.label,
             Listing.never,
         ].joined(separator: Listing.column)
 

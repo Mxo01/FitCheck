@@ -13,15 +13,17 @@ final class ClothingItem {
     var warmthRaw: String
     var colours: String
 
-    /// Everything below is read off the photograph by Apple Intelligence and
-    /// then editable by hand.
+    /// The season and the covered area are read off the photograph by Apple
+    /// Intelligence; the role is the wearer's override of the one the category
+    /// implies. All three are editable by hand.
     ///
     /// Optional so an existing store migrates without a version plan, and so
     /// a garment saved before these existed is *recognisably* unset. A fixed
     /// default could not be told apart from a real reading: every migrated
     /// pair of shoes used to come back as an essential that covers the upper
     /// body. Unset stays unset — the stylist is told so, and judges that
-    /// garment from its category and name.
+    /// garment from its category and name. For `roleRaw` an unset value means
+    /// no override: the category's own role stands in.
     var seasonRaw: String?
     var bodyAreaRaw: String?
     var roleRaw: String?
@@ -102,14 +104,18 @@ final class ClothingItem {
     }
 
     /// Whether a look needs one of these, may take one, or only reaches for it
-    /// when the day asks.
+    /// when the day asks: the wearer's override when there is one, otherwise
+    /// the role the category implies.
     ///
-    /// Read off the garment, not derived from its category. It used to be a
-    /// `switch` over `ClothingCategory`, which meant the app decided that a
-    /// waistcoat was an accessory before anything had looked at it — and made
-    /// the answer the same for every garment in a category.
+    /// A category is enough for almost every garment — a shirt is an essential,
+    /// a coat goes over it, a belt is decoration — which is why the mapping is
+    /// the default rather than a guess the model has to make from one
+    /// photograph. The pickers on the review and detail screens store a choice
+    /// here when the wearer disagrees, and clearing it returns the category's
+    /// answer. Kept optional-shaped so every existing reader keeps its
+    /// nil-check; `category.role` means it is never actually nil.
     var role: GarmentRole? {
-        get { roleRaw.flatMap(GarmentRole.init(rawValue:)) }
+        get { roleRaw.flatMap(GarmentRole.init(rawValue:)) ?? category.role }
         set { roleRaw = newValue?.rawValue }
     }
 
@@ -193,8 +199,9 @@ protocol LocalizedLabel {
 
 /// The kinds of garment the closet sorts by.
 ///
-/// A category says what a thing *is*, and nothing more. Whether a look needs
-/// one lives on the garment as `role`, decided per garment by the model.
+/// A category says what a thing *is*, plus the one thing that follows from it:
+/// the role a garment of that kind plays in a look. That role is a default, and
+/// a garment can override it when the wearer disagrees.
 enum ClothingCategory: String, Codable, CaseIterable, Identifiable, Sendable, LocalizedLabel {
     case outerwear = "Outerwear"
     case tops = "Tops"
@@ -224,6 +231,22 @@ enum ClothingCategory: String, Codable, CaseIterable, Identifiable, Sendable, Lo
         case .jewellery: l("Jewellery", table: "Models")
         case .belts: l("Belts", table: "Models")
         case .socks: l("Socks", table: "Models")
+        }
+    }
+
+    /// The role a garment of this kind plays in a look, unless the wearer
+    /// overrides it on the garment itself.
+    ///
+    /// Every top, bottom and pair of shoes is required for a complete look,
+    /// outerwear goes over them, and everything worn as decoration or hosiery
+    /// is optional. That follows from what the garment is, so it needs no look
+    /// at a photograph — and the override exists for the garments a category
+    /// cannot tell apart, not because the default is unreliable.
+    var role: GarmentRole {
+        switch self {
+        case .tops, .bottoms, .shoes: .essential
+        case .outerwear: .layer
+        case .hats, .scarves, .glasses, .jewellery, .belts, .socks: .accessory
         }
     }
 
@@ -357,8 +380,11 @@ enum BodyArea: String, Codable, CaseIterable, Identifiable, Sendable, LocalizedL
 
 /// What a garment contributes to a look.
 ///
-/// Per garment, not per category — a waistcoat and a parka are both outerwear
-/// and are not the same kind of decision.
+/// The role starts from the category — every top is an essential, every coat a
+/// layer, every belt an accessory — because that is the answer for almost every
+/// garment. The override is real all the same: a waistcoat and a parka are both
+/// outerwear and need not be the same decision, so the garment keeps the
+/// wearer's own choice when they make one.
 enum GarmentRole: String, Codable, CaseIterable, Identifiable, Sendable, LocalizedLabel {
     /// No complete outfit without one of these.
     case essential = "Essential"

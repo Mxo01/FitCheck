@@ -520,9 +520,9 @@ struct ClassifierPromptTests {
     }
 
     /// One prompt, two languages: only the sentence naming the answer's language
-    /// may move. The role and the rules stay English whichever language the
-    /// wearer reads, and an index-based diff is what shows that without keeping
-    /// a copy of the whole prompt in the test.
+    /// may move. Everything else the prompt says stays English whichever
+    /// language the wearer reads, and an index-based diff is what shows that
+    /// without keeping a copy of the whole prompt in the test.
     @Test("Between the two languages only the answer-language sentence moves")
     func onlyTheLanguageSentenceDiffers() throws {
         let testSubject = GarmentClassifier.self
@@ -582,11 +582,6 @@ struct ClassifierPromptTests {
             title: "bodyArea",
             rawValues: BodyArea.allCases.map(\.rawValue)
         ),
-        VocabularyReading(
-            label: "roles",
-            title: "role",
-            rawValues: GarmentRole.allCases.map(\.rawValue)
-        ),
     ]
 
     /// The bullet an entry starts with, and the separator between a raw value
@@ -617,6 +612,10 @@ struct ClassifierPromptTests {
     /// The other direction: an entry for a value no guide can emit would
     /// invite an answer the app cannot store. Counting is enough — every
     /// pinned value is already proven to have one above.
+    ///
+    /// The role is absent from the count because it is absent from the guides:
+    /// it follows from the category, so there is no role for the model to
+    /// answer with.
     @Test("The vocabulary defines exactly the pinned values and nothing else")
     func vocabularyDefinesNothingElse() {
         let testSubject = GarmentClassifier.self
@@ -626,10 +625,37 @@ struct ClassifierPromptTests {
             + Warmth.allCases.count
             + Season.allCases.count
             + BodyArea.allCases.count
-            + GarmentRole.allCases.count
         #expect(
             entries.count == pinned,
             "the vocabulary has \(entries.count) entries for \(pinned) pinned values"
+        )
+    }
+
+    /// Two prompts asked for the same answer: the instructions never asked the
+    /// model for a role, only for the values its schema pins. A role block or a
+    /// sentence about one would be an answer the review screen has to undo,
+    /// because the category already decides it.
+    @Test("The role is not asked for, in the vocabulary or the instructions")
+    func theRoleIsNotAskedFor() {
+        let testSubject = GarmentClassifier.self
+        let instructions = testSubject.instructions(language: "en")
+        let lines = Probe.lines(of: testSubject.vocabulary)
+
+        #expect(
+            !lines.contains("role"),
+            "the vocabulary carries a role block again"
+        )
+        for role in GarmentRole.allCases {
+            let entry = "\(Self.entryPrefix)\(role.rawValue)\(Self.definitionSeparator)"
+            #expect(
+                !lines.contains { $0.hasPrefix(entry) },
+                "the vocabulary defines the role \(role.rawValue), which the category decides"
+            )
+        }
+
+        #expect(
+            !instructions.localizedCaseInsensitiveContains("role"),
+            "the instructions ask the model for a role again"
         )
     }
 

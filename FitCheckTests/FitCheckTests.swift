@@ -871,7 +871,11 @@ struct GarmentDescriptionTests {
 
     /// The schema is what stops the model naming a category the app has never
     /// heard of. If the enums and the guides drift apart, this is where it shows.
-    @Test("The schema offers exactly the values the app knows, for all five fields")
+    ///
+    /// The role is not one of the fields: it follows from the category, so
+    /// asking the model for it only invited an answer the review screen had to
+    /// undo.
+    @Test("The schema offers exactly the values the app knows, for all four fields")
     func schemaMatchesTheEnums() {
         let schema = String(describing: GarmentDescription.generationSchema)
 
@@ -888,7 +892,10 @@ struct GarmentDescriptionTests {
             #expect(schema.contains(area.rawValue))
         }
         for role in GarmentRole.allCases {
-            #expect(schema.contains(role.rawValue))
+            #expect(
+                !schema.contains(role.rawValue),
+                "the schema asks for the role \(role.rawValue), which the category already decides"
+            )
         }
     }
 
@@ -1026,6 +1033,62 @@ struct GarmentDescriptionTests {
     }
 }
 
+// MARK: - Category roles
+
+/// The role a garment plays in a look, which is the one thing that follows
+/// from what the garment is.
+@Suite("Category roles")
+struct CategoryRoleTests {
+
+    /// The whole mapping in one table: every category the closet sorts by, and
+    /// the role a garment of that kind plays unless the wearer overrides it.
+    /// Read against `allCases` rather than listed as the loop's only source, so
+    /// a category the table has never heard of fails here.
+    private static let expectedRoles: [ClothingCategory: GarmentRole] = [
+        .outerwear: .layer,
+        .tops: .essential,
+        .bottoms: .essential,
+        .shoes: .essential,
+        .hats: .accessory,
+        .scarves: .accessory,
+        .glasses: .accessory,
+        .jewellery: .accessory,
+        .belts: .accessory,
+        .socks: .accessory,
+    ]
+
+    @Test("Every category plays the role its kind implies", arguments: ClothingCategory.allCases)
+    func categoryPlaysItsRole(category: ClothingCategory) throws {
+        let testSubject = ClothingCategory.self
+
+        let expected = try #require(
+            Self.expectedRoles[category],
+            "\(category.rawValue) is in the closet but not in the expected roles"
+        )
+        let resolved = try #require(
+            testSubject.init(rawValue: category.rawValue),
+            "\(category.rawValue) no longer reads back as the category it names"
+        )
+
+        #expect(
+            resolved.role == expected,
+            "\(category.rawValue) reads as \(resolved.role.label), not \(expected.label)"
+        )
+    }
+
+    /// The other direction: a role the table keeps for a category that no longer
+    /// exists would hide a removal behind a leftover expectation.
+    @Test("The expected roles name exactly the categories the closet sorts by")
+    func theTableCoversEveryCategory() {
+        let testSubject = ClothingCategory.self
+
+        #expect(
+            Set(Self.expectedRoles.keys) == Set(testSubject.allCases),
+            "the expected roles and the categories no longer name the same cases"
+        )
+    }
+}
+
 // MARK: - Per-garment attributes
 
 @Suite("Garment attributes come off the garment")
@@ -1039,9 +1102,10 @@ struct GarmentAttributeTests {
         return ModelContext(container)
     }
 
-    /// The point of moving role onto the garment: two things in one category
-    /// can play different parts in a look. A switch over `ClothingCategory`
-    /// could not express this, which is why it is gone.
+    /// The category is the default, not the whole answer: two things in one
+    /// category can play different parts in a look. A parka reads as the layer
+    /// its category implies; a wool waistcoat worn as decoration over a shirt
+    /// does not, and the garment keeps that choice.
     @Test("Two garments in one category can hold different roles")
     func roleIsPerGarmentNotPerCategory() throws {
         let context = try makeContext()
@@ -1083,8 +1147,10 @@ struct GarmentAttributeTests {
     }
 
     /// Same guard as category and warmth: a value the app no longer knows must
-    /// not make the closet unopenable.
-    @Test("An unrecognised stored value reads as unset instead of trapping")
+    /// not make the closet unopenable. A role is the one optional field that
+    /// still answers — an unknown override is no override, so the category's
+    /// own role stands in.
+    @Test("An unrecognised stored value reads as unset, or as the role its category implies")
     func unknownValuesFallBack() throws {
         let context = try makeContext()
         let item = ClothingItem(name: "Mystery", category: .tops, warmth: .light)
@@ -1096,13 +1162,17 @@ struct GarmentAttributeTests {
 
         #expect(item.season == nil)
         #expect(item.bodyArea == nil)
-        #expect(item.role == nil)
+        #expect(
+            item.role == .essential,
+            "an unknown role read as \(String(describing: item.role)), not its category's"
+        )
     }
 
-    /// A fixed default made every garment saved before these fields existed
-    /// an essential that covers the upper body — shoes and scarves included.
-    /// Nothing stands in for the reading now: unset stays unset.
-    @Test("A garment with nothing recorded stays unrecorded")
+    /// A garment saved before the role existed stores no override at all.
+    /// Nothing stands in for the season or the covered area, but the role is
+    /// decided by what the garment is — a pair of shoes is an essential even
+    /// when no photograph has been read.
+    @Test("A garment with no stored role plays the part its category implies")
     func unsetAttributesStayUnset() throws {
         let context = try makeContext()
         let shoes = ClothingItem(name: "Old Boots", category: .shoes, warmth: .warm)
@@ -1110,7 +1180,8 @@ struct GarmentAttributeTests {
 
         #expect(shoes.season == nil)
         #expect(shoes.bodyArea == nil)
-        #expect(shoes.role == nil)
+        #expect(shoes.roleRaw == nil, "an untouched role was stored as an override")
+        #expect(shoes.role == .essential)
     }
 
     @Test("Days since worn count calendar days, not 24-hour periods")

@@ -12,6 +12,9 @@ struct GarmentCandidate: Equatable {
     /// `nil` when nobody has said; the stylist judges from the rest.
     var season: Season?
     var bodyArea: BodyArea?
+    /// The role the category implies. Derived by `candidate(from:)` rather than
+    /// read off the photo, so the review screen never opens with it unset; the
+    /// picker's value is stored as the garment's override.
     var role: GarmentRole?
     var colours: String
     var cutout: UIImage?
@@ -21,7 +24,7 @@ struct GarmentCandidate: Equatable {
 /// The description Apple Intelligence writes for a captured garment.
 ///
 /// `@Generable` turns this into a schema the sampler is held to, and the
-/// `.anyOf` guides pin the two enum fields to values the app actually knows —
+/// `.anyOf` guides pin every enumerated field to values the app actually knows —
 /// so a mistyped category is not something to validate afterwards, it is a
 /// token the model cannot emit.
 @Generable(description: "A description of one garment photographed for a wardrobe app")
@@ -57,12 +60,6 @@ struct GarmentDescription {
         .anyOf(BodyArea.allCases.map(\.rawValue))
     )
     var bodyArea: String
-
-    @Guide(
-        description: "Whether a complete outfit needs one of these, wears it over the essentials, or only adds it when invited",
-        .anyOf(GarmentRole.allCases.map(\.rawValue))
-    )
-    var role: String
 
     @Guide(description: "One or two colour names, comma separated, never as hex")
     var colours: String
@@ -114,7 +111,8 @@ enum ClassificationError: LocalizedError {
 }
 
 /// Describes a photographed garment: what it is, what it covers, how warm,
-/// which season, whether a look needs it, what colour, and what to call it.
+/// which season, what colour, and what to call it. Its role is not asked for:
+/// that follows from the category, and the review screen can override it.
 ///
 /// Two on-device models in sequence. Vision reads the picture and returns
 /// labels with their confidence; `GarmentSegmenter` measures the dominant
@@ -255,9 +253,6 @@ struct GarmentClassifier {
         • decide how warm it is to wear, and the part of the year to suggest it in — \
         the warmth and season entries under VOCABULARY say which garments belong \
         to each;
-        • decide whether a complete outfit needs one of these ("Essential"), whether \
-        it goes over them when the day is cold ("Layer"), or whether it is only \
-        worn when the weather or the occasion invites it ("Accessory");
         • name its colours. Say them the way a clothing label would — never as \
         hex, and at most two.
 
@@ -268,28 +263,29 @@ struct GarmentClassifier {
         \(vocabulary)
 
         Judge each answer from the garment in front of you rather than from its \
-        kind: a waistcoat and a parka are both worn over a shirt and are not the \
-        same decision, and a linen shirt and an oxford shirt are both tops that \
-        belong in different months.
+        kind: a linen shirt and an oxford shirt are both tops that belong in \
+        different months, and a trench and a parka are both outerwear that \
+        answer different weather.
 
         The name should read like a shop listing: the lead colour or material, \
         then the garment. Two or three words. No punctuation, no brand names.
         """
 
-    /// Every value the five guides pin, one line each, with a one-line
-    /// meaning: a model told that "Belts" exists is still guessing what this
-    /// app means by "Waist", and a guess about a stored value is a wrong answer
-    /// the review screen has to undo.
+    /// Every value the four guides pin, one line each, with a one-line meaning:
+    /// a model told that "Belts" exists is still guessing what this app means by
+    /// "Waist", and a guess about a stored value is a wrong answer the review
+    /// screen has to undo.
     ///
     /// Built from `allCases` and an exhaustive `definition(of:)` per enum, so a
-    /// new category cannot arrive in the schema without arriving here.
+    /// new category cannot arrive in the schema without arriving here. The role
+    /// is absent on purpose: it is not one of the guides, because it follows
+    /// from the category rather than from the photograph.
     static var vocabulary: String {
         [
             block("category", ClothingCategory.allCases.map { "• \($0.rawValue): \(definition(of: $0))" }),
             block("warmth", Warmth.allCases.map { "• \($0.rawValue): \(definition(of: $0))" }),
             block("season", Season.allCases.map { "• \($0.rawValue): \(definition(of: $0))" }),
             block("bodyArea", BodyArea.allCases.map { "• \($0.rawValue): \(definition(of: $0))" }),
-            block("role", GarmentRole.allCases.map { "• \($0.rawValue): \(definition(of: $0))" }),
         ].joined(separator: "\n\n")
     }
 
@@ -345,21 +341,13 @@ struct GarmentClassifier {
         }
     }
 
-    private static func definition(of role: GarmentRole) -> String {
-        switch role {
-        case .essential: "no complete outfit without one of these"
-        case .layer: "worn over the essentials when the day is cold"
-        case .accessory: "never required; worn when the weather or the occasion invites it"
-        }
-    }
-
     /// The instructions for one capture: English, like every prompt here, plus
     /// the one sentence that decides which language the *wearer* reads.
     ///
     /// Only the name and the colour names are the wearer's to read. The
-    /// category, warmth, season, body area and role are the app's own stored
-    /// values, so they keep the raw values their guides pin — a translated
-    /// "Essential" would not parse back into `GarmentRole`.
+    /// category, warmth, season and body area are the app's own stored values,
+    /// so they keep the raw values their guides pin — a translated "Bottoms"
+    /// would not parse back into `ClothingCategory`.
     ///
     /// Internal and pure on purpose: a language code in, a string out, with no
     /// model, no image and no I/O. Behind `classify` this sentence would only be
@@ -378,8 +366,8 @@ struct GarmentClassifier {
         """
         ANSWER LANGUAGE
         Write the name and the colour names in \(StylistPrompt.languageName(for: language)). \
-        Leave category, warmth, season, bodyArea and role exactly as the values \
-        their guides list, in English.
+        Leave category, warmth, season and bodyArea exactly as the values their \
+        guides list, in English.
         """
     }
 
@@ -459,7 +447,9 @@ struct GarmentClassifier {
             warmth: warmth,
             season: Season(rawValue: description.season),
             bodyArea: BodyArea(rawValue: description.bodyArea),
-            role: GarmentRole(rawValue: description.role),
+            // Derived, not read: the review screen opens on the role the
+            // category implies, and a picker change becomes the override.
+            role: category.role,
             colours: description.colours.trimmingCharacters(in: .whitespacesAndNewlines),
             cutout: cutout,
             original: original
