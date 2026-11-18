@@ -659,6 +659,257 @@ struct ClassifierPromptTests {
         )
     }
 
+    // MARK: The boundaries between two fitting answers
+
+    /// One value whose meaning the prompt has to pin, the vocabulary block it
+    /// lives in, and the evidence the model has to read it from.
+    ///
+    /// The block is carried so a definition cannot be found in the wrong
+    /// section: "Winter" and a body area's own prose are not interchangeable,
+    /// and a search over the whole vocabulary would accept the wrong one.
+    struct BoundaryReading: Sendable, CustomStringConvertible {
+        let label: String
+        let block: String
+        let rawValue: String
+        let evidence: [String]
+
+        var description: String { label }
+    }
+
+    /// The block titles the vocabulary writes, as the boundaries name them.
+    private enum VocabularyBlock {
+        static let category = "category"
+        static let warmth = "warmth"
+        static let season = "season"
+        static let bodyArea = "bodyArea"
+    }
+
+    /// Where two answers both fit, these are the boundaries: the examples the
+    /// model has to judge against, each read from the file rather than from the
+    /// brief so a reworded definition is the only thing that can break them.
+    private static let boundaries = [
+        BoundaryReading(
+            label: "a silk scarf stays Scarves",
+            block: VocabularyBlock.category,
+            rawValue: ClothingCategory.scarves.rawValue,
+            evidence: ["silk", "never becomes Outerwear"]
+        ),
+        BoundaryReading(
+            label: "an unlined denim, leather or field jacket is Mid layer",
+            block: VocabularyBlock.warmth,
+            rawValue: Warmth.midLayer.rawValue,
+            evidence: ["unlined denim, leather or field jacket", "never Warm"]
+        ),
+        BoundaryReading(
+            label: "a blazer, a silk scarf and a belt are Light",
+            block: VocabularyBlock.warmth,
+            rawValue: Warmth.light.rawValue,
+            evidence: ["silk scarf", "belt", "blazer"]
+        ),
+        BoundaryReading(
+            label: "a knit jumper, a wool scarf and wool socks are Warm",
+            block: VocabularyBlock.warmth,
+            rawValue: Warmth.warm.rawValue,
+            evidence: ["knit jumper", "wool scarf", "wool socks"]
+        ),
+        BoundaryReading(
+            label: "an unlined jacket and thick knit or wool socks are Autumn",
+            block: VocabularyBlock.season,
+            rawValue: Season.autumn.rawValue,
+            evidence: ["unlined denim, leather or field jacket", "thick knit or wool sock"]
+        ),
+        BoundaryReading(
+            label: "a parka, a blanket scarf and boots are Winter",
+            block: VocabularyBlock.season,
+            rawValue: Season.winter.rawValue,
+            evidence: ["parka", "blanket scarf", "boots"]
+        ),
+        BoundaryReading(
+            label: "jeans, trousers, belts, sneakers and thin socks are Year-round",
+            block: VocabularyBlock.season,
+            rawValue: Season.yearRound.rawValue,
+            evidence: ["jeans", "trousers", "belts", "sneakers", "thin socks"]
+        ),
+        BoundaryReading(
+            label: "sunglasses and a cap are Summer",
+            block: VocabularyBlock.season,
+            rawValue: Season.summer.rawValue,
+            evidence: ["sunglasses", "cap"]
+        ),
+        BoundaryReading(
+            label: "a scarf and a necklace are Neck",
+            block: VocabularyBlock.bodyArea,
+            rawValue: BodyArea.neck.rawValue,
+            evidence: ["scarf", "necklace"]
+        ),
+        BoundaryReading(
+            label: "a ring and a bracelet are Hands",
+            block: VocabularyBlock.bodyArea,
+            rawValue: BodyArea.hands.rawValue,
+            evidence: ["ring", "bracelet"]
+        ),
+        BoundaryReading(
+            label: "earrings are Head",
+            block: VocabularyBlock.bodyArea,
+            rawValue: BodyArea.head.rawValue,
+            evidence: ["earrings"]
+        ),
+        BoundaryReading(
+            label: "Whole body is only a one-piece covering the torso and the legs",
+            block: VocabularyBlock.bodyArea,
+            rawValue: BodyArea.wholeBody.rawValue,
+            evidence: ["one-piece", "torso", "legs"]
+        ),
+    ]
+
+    /// The definition of one value, read out of the named block or nowhere at
+    /// all: a value defined in a neighbouring block is not the entry the model
+    /// reads under this guide.
+    private static func definition(of boundary: BoundaryReading, in vocabulary: String) -> String? {
+        guard let block = vocabulary
+            .components(separatedBy: "\n\n")
+            .first(where: { $0.hasPrefix("\(boundary.block)\n") })
+        else { return nil }
+
+        let opening = "\(entryPrefix)\(boundary.rawValue)\(definitionSeparator)"
+        guard let entry = Probe.lines(of: block).first(where: { $0.hasPrefix(opening) })
+        else { return nil }
+
+        return String(entry.dropFirst(opening.count))
+    }
+
+    /// A value is defined, and the definition says the one thing that separates
+    /// it from the answer next door — a silk scarf from Outerwear, an unlined
+    /// jacket from Warm, metal jewellery from Summer. Without the example the
+    /// model has a raw value and no rule.
+    @Test("The vocabulary names the evidence that separates a boundary", arguments: Self.boundaries)
+    func vocabularyCarriesTheBoundaries(boundary: BoundaryReading) throws {
+        let testSubject = GarmentClassifier.self
+
+        let definition = try #require(
+            Self.definition(of: boundary, in: testSubject.vocabulary),
+            "\(boundary.label): \(boundary.rawValue) has no entry in the \(boundary.block) block"
+        )
+
+        for evidence in boundary.evidence {
+            #expect(
+                definition.contains(evidence),
+                "\(boundary.label): the \(boundary.rawValue) entry never says \"\(evidence)\", it says \(definition)"
+            )
+        }
+    }
+
+    /// The vocabulary has to reach the instructions the session is actually
+    /// created from, not merely exist on the side: these are the boundaries the
+    /// model is told, in the text `classify` hands to `LanguageModelSession`.
+    @Test("The instructions carry the boundaries the vocabulary states", arguments: Self.boundaries)
+    func instructionsCarryTheBoundaries(boundary: BoundaryReading) {
+        let testSubject = GarmentClassifier.self
+        let instructions = testSubject.instructions(language: "en")
+
+        for evidence in boundary.evidence {
+            #expect(
+                instructions.contains(evidence),
+                "\(boundary.label): the instructions never say \"\(evidence)\""
+            )
+        }
+    }
+
+    // MARK: The reviewed answer key
+
+    /// The answer key as the benchmark reads it: the same file, the app's own
+    /// enums, so a catalogue spelling the vocabulary no longer uses fails here
+    /// rather than scoring a benchmark against a value nobody stores.
+    ///
+    /// A narrow view of `Mocks/closet.json`, like the benchmark's own — only the
+    /// fields the reviewed seasons are asserted on.
+    private struct AnswerKey: Decodable {
+        let garments: [Garment]
+
+        struct Garment: Decodable {
+            let name: String
+            let category: ClothingCategory
+            let season: Season?
+        }
+    }
+
+    /// One category, and the season the review settled on for every garment in
+    /// it. `nameKeyword` narrows a category whose name is what is being read
+    /// (the sunglasses are Glasses, but the key names them).
+    struct AnswerKeyReading: Sendable, CustomStringConvertible {
+        let label: String
+        let category: ClothingCategory
+        let nameKeyword: String?
+        let season: Season
+        let count: Int
+
+        var description: String { label }
+    }
+
+    /// The reviewed key, as the issue settled it: jewellery is worn all year
+    /// rather than in Summer, and so are belts; sunglasses stay Summer. The
+    /// counts are pinned because a key that loses or gains a garment is a
+    /// change to the benchmark, not a quiet pass.
+    private static let reviewedSeasons = [
+        AnswerKeyReading(
+            label: "the four jewellery pieces are Year-round, not Summer",
+            category: .jewellery,
+            nameKeyword: nil,
+            season: .yearRound,
+            count: 4
+        ),
+        AnswerKeyReading(
+            label: "the sunglasses are Summer",
+            category: .glasses,
+            nameKeyword: "sunglasses",
+            season: .summer,
+            count: 4
+        ),
+        AnswerKeyReading(
+            label: "the belts are Year-round",
+            category: .belts,
+            nameKeyword: nil,
+            season: .yearRound,
+            count: 4
+        ),
+    ]
+
+    /// Read through `Bundle.main` because the unit target is hosted by the app:
+    /// `Mocks` is a folder reference in the app bundle, and the key is only ever
+    /// there. A missing bundle is reported as a missing bundle rather than
+    /// worked around.
+    private static func answerKey() throws -> AnswerKey {
+        let url = try #require(
+            Bundle.main.url(forResource: "closet", withExtension: "json", subdirectory: "Mocks"),
+            "Mocks/closet.json is not in the bundle the test host carries"
+        )
+        return try JSONDecoder().decode(AnswerKey.self, from: Data(contentsOf: url))
+    }
+
+    @Test(
+        "The reviewed answer key seasons jewellery, belts and sunglasses as the issue settled",
+        arguments: Self.reviewedSeasons
+    )
+    func answerKeyCarriesTheReviewedSeasons(reading: AnswerKeyReading) throws {
+        let garments = try Self.answerKey().garments.filter { garment in
+            guard garment.category == reading.category else { return false }
+            guard let keyword = reading.nameKeyword else { return true }
+            return garment.name.localizedCaseInsensitiveContains(keyword)
+        }
+
+        #expect(
+            garments.count == reading.count,
+            "\(reading.label): the key carries \(garments.count) of the \(reading.count) reviewed \(reading.category.rawValue) garments"
+        )
+
+        for garment in garments {
+            #expect(
+                garment.season == reading.season,
+                "\(reading.label): \(garment.name) is \(garment.season?.rawValue ?? "unseasoned")"
+            )
+        }
+    }
+
     // MARK: The evidence
 
     /// One piece of evidence and the line the prompt has to render from it.
