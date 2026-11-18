@@ -1,6 +1,7 @@
 import CoreGraphics
 import CoreImage
 import CoreImage.CIFilterBuiltins
+import CoreVideo
 import Foundation
 
 /// The soft alpha matte behind a cut-out: which pixels of the photo the
@@ -65,6 +66,109 @@ enum CutoutMatte {
     static func matte(alpha: [UInt8], width: Int, height: Int) -> Matte? {
         let matte = Matte(width: width, height: height, alpha: alpha, origin: .zero)
         return matte.isWellFormed ? matte : nil
+    }
+
+    /// The alpha channel of a mask pulled out of its pixel buffer.
+    ///
+    /// The format is a property of the buffer, not of the request: Vision
+    /// hands back a single-component 32-bit float mask today, and reading that
+    /// as one byte per pixel turns 1.0 into its low byte — zero — so the matte
+    /// empties without anything failing. The format decides how the pixels are
+    /// read instead, and one this doesn't know is refused rather than guessed
+    /// at. Rows are read at the buffer's own stride, because a row is padded
+    /// to whatever Core Video chose, not to the image's width.
+    static func matte(from buffer: CVPixelBuffer) -> Matte? {
+        CVPixelBufferLockBaseAddress(buffer, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
+
+        let width = CVPixelBufferGetWidth(buffer)
+        let height = CVPixelBufferGetHeight(buffer)
+        let rowBytes = CVPixelBufferGetBytesPerRow(buffer)
+
+        guard let source = AlphaSource(pixelFormat: CVPixelBufferGetPixelFormatType(buffer)),
+              width > 0, height > 0, rowBytes >= width * source.components,
+              let base = CVPixelBufferGetBaseAddress(buffer) else { return nil }
+
+        var alpha = [UInt8](repeating: 0, count: width * height)
+        for row in 0..<height {
+            source.read(
+                base.advanced(by: row * rowBytes),
+                count: width,
+                into: &alpha,
+                at: row * width
+            )
+        }
+
+        return matte(alpha: alpha, width: width, height: height)
+    }
+
+    /// Where in a pixel the alpha value sits, for each mask format the app
+    /// accepts.
+    private enum AlphaSource {
+        /// One component, one byte: the value is the alpha.
+        case grey
+        /// One component, a 32-bit float in 0...1.
+        case intensity
+        /// An interleaved 32-bit pixel whose alpha is one of its bytes.
+        case channel(byte: Int)
+
+        init?(pixelFormat: OSType) {
+            switch pixelFormat {
+            case kCVPixelFormatType_OneComponent8: self = .grey
+            case kCVPixelFormatType_OneComponent32Float: self = .intensity
+            case kCVPixelFormatType_32BGRA: self = .channel(byte: 3)
+            case kCVPixelFormatType_32ARGB: self = .channel(byte: 0)
+            default: return nil
+            }
+        }
+
+        /// How many bytes one pixel occupies in the buffer, which is what the
+        /// row stride has to hold.
+        var components: Int {
+            switch self {
+            case .grey: 1
+            case .intensity, .channel: 4
+            }
+        }
+
+        /// Writes the alpha of `count` pixels from the row starting at `start`
+        /// into `alpha`, beginning at `offset`. The float sample is read
+        /// unaligned, so a stride that doesn't land on the pixel's own
+        /// alignment still reads correctly.
+        func read(
+            _ start: UnsafeRawPointer,
+            count: Int,
+            into alpha: inout [UInt8],
+            at offset: Int
+        ) {
+            switch self {
+            case .grey:
+                for column in 0..<count {
+                    alpha[offset + column] = start.load(
+                        fromByteOffset: column,
+                        as: UInt8.self
+                    )
+                }
+            case .intensity:
+                for column in 0..<count {
+                    let sample = start.loadUnaligned(
+                        fromByteOffset: column * 4,
+                        as: Float.self
+                    )
+                    // A NaN or infinite sample is a corrupt buffer, not a pixel:
+                    // it reads as transparent instead of trapping the cast.
+                    let value = sample.isFinite ? min(max(sample, 0), 1) : 0
+                    alpha[offset + column] = UInt8((value * 255).rounded())
+                }
+            case .channel(let byte):
+                for column in 0..<count {
+                    alpha[offset + column] = start.load(
+                        fromByteOffset: column * 4 + byte,
+                        as: UInt8.self
+                    )
+                }
+            }
+        }
     }
 
     /// How much of the frame the matte keeps. Vision reports one instance per

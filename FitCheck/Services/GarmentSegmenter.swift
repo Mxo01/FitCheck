@@ -79,7 +79,11 @@ struct GarmentSegmenter {
 
         let mattes = try mattes(of: observation, from: handler)
         guard let largest = CutoutMatte.largestIndex(among: mattes),
-              let refined = CutoutMatte.refined(mattes[largest]) else {
+              let refined = CutoutMatte.refined(mattes[largest]),
+              // Feathered away to nothing is not a cut-out: the review screen
+              // would show an empty frame it cannot dress, so this reads as the
+              // photo having no subject at all.
+              CutoutMatte.area(of: refined) > 0 else {
             throw SegmentationError.subjectNotFound
         }
 
@@ -100,7 +104,9 @@ struct GarmentSegmenter {
     ///
     /// The scaled mask covers the whole frame at the photo's own size, so an
     /// instance's coverage is a straight count of the pixels it keeps —
-    /// `CutoutMatte.largestIndex` does the counting and picks the garment.
+    /// `CutoutMatte.largestIndex` does the counting and picks the garment. The
+    /// mask's pixel format is Vision's to choose, so it is read from the buffer
+    /// `CutoutMatte.matte(from:)` is handed rather than assumed here.
     private static func mattes(
         of observation: VNInstanceMaskObservation,
         from handler: VNImageRequestHandler
@@ -118,39 +124,13 @@ struct GarmentSegmenter {
                 throw SegmentationError.processingFailed(error.localizedDescription)
             }
 
-            guard let instance = matte(from: mask) else {
+            guard let instance = CutoutMatte.matte(from: mask) else {
                 throw SegmentationError.processingFailed("Couldn't read the garment's outline.")
             }
             mattes.append(instance)
         }
 
         return mattes
-    }
-
-    /// Copies a one-component mask out of its pixel buffer.
-    ///
-    /// Rows are padded to the buffer's stride, so the mask is copied row by
-    /// row rather than wholesale.
-    private static func matte(from mask: CVPixelBuffer) -> CutoutMatte.Matte? {
-        CVPixelBufferLockBaseAddress(mask, .readOnly)
-        defer { CVPixelBufferUnlockBaseAddress(mask, .readOnly) }
-
-        let width = CVPixelBufferGetWidth(mask)
-        let height = CVPixelBufferGetHeight(mask)
-        guard let base = CVPixelBufferGetBaseAddress(mask) else { return nil }
-
-        let rowBytes = CVPixelBufferGetBytesPerRow(mask)
-        let pixels = base.assumingMemoryBound(to: UInt8.self)
-
-        var alpha = [UInt8](repeating: 0, count: width * height)
-        for row in 0..<height {
-            alpha.replaceSubrange(
-                row * width..<((row + 1) * width),
-                with: UnsafeBufferPointer(start: pixels + row * rowBytes, count: width)
-            )
-        }
-
-        return CutoutMatte.matte(alpha: alpha, width: width, height: height)
     }
 
     /// The photo as pixels with no orientation left to apply.

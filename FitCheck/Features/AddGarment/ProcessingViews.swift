@@ -325,7 +325,16 @@ struct ReviewView: View {
 
     private var preview: some View {
         ZStack {
-            theme.stage
+            // The cut-out has no background of its own, so the ground behind
+            // it is what the garment is read against: the mid-tone check keeps
+            // a black garment and a white one both visible, where the dark
+            // stage hid the first. The original photo brings its own backdrop,
+            // and the stage still suits it.
+            if edited.cutout != nil {
+                Checkerboard()
+            } else {
+                theme.stage
+            }
 
             if let image = edited.cutout ?? edited.original {
                 Image(uiImage: image)
