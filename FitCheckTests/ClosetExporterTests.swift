@@ -161,7 +161,11 @@ struct ClosetExporterTests {
     /// garment, and a made-up default would be indistinguishable from a real
     /// reading. Swift's synthesised encoder leaves an optional out rather than
     /// writing `null`, so an absent key is what "never recorded" looks like.
-    @Test("What was never recorded is left out of the index, not defaulted")
+    ///
+    /// The role is the exception, and it is not a default: it follows from what
+    /// the garment is, so a top exported here carries "Essential" without
+    /// anyone having chosen it.
+    @Test("What was never recorded is left out of the index, and the role is the category's")
     func unrecordedAttributesStayUnset() async throws {
         let item = ClothingItem(name: "Tee", category: .tops, warmth: .light)
 
@@ -169,7 +173,7 @@ struct ClosetExporterTests {
 
         #expect(entry["season"] == nil)
         #expect(entry["covers"] == nil)
-        #expect(entry["role"] == nil)
+        #expect(entry["role"] as? String == GarmentRole.essential.label)
         #expect(entry["lastWorn"] == nil)
         #expect(entry["image"] == nil)
     }

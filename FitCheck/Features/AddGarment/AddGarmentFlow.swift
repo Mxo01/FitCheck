@@ -203,15 +203,18 @@ struct AddGarmentFlow: View {
             app.addFlow = .camera
             return
         }
+        // Nothing was read, so nothing is overridden: the category's own role
+        // is what the review screen starts from.
+        let category = ClothingCategory.tops
         app.candidate = GarmentCandidate(
             name: l("New Garment", table: "AddGarment"),
-            category: .tops,
+            category: category,
             warmth: .light,
             // Left unset rather than guessed: the wearer can fill them in,
             // and the stylist judges an unset garment from the rest.
             season: nil,
             bodyArea: nil,
-            role: nil,
+            role: category.role,
             // Left blank on purpose: naming a colour is the model's job, and
             // it is the model that just failed. The user fills this in.
             colours: "",
@@ -238,13 +241,19 @@ struct AddGarmentFlow: View {
             )
         }
 
+        // Stored only when it is the wearer's: a role equal to the category's
+        // own mapping was never chosen, and saved as an override it would pin
+        // the garment to today's default instead of following a later category
+        // change on the detail sheet.
+        let roleOverride = candidate.role == candidate.category.role ? nil : candidate.role
+
         let item = ClothingItem(
             name: candidate.name,
             category: candidate.category,
             warmth: candidate.warmth,
             season: candidate.season,
             bodyArea: candidate.bodyArea,
-            role: candidate.role,
+            role: roleOverride,
             colours: candidate.colours,
             // Only a cut-out goes here. The original already has its own
             // field, which `displayImageData` falls back to; copying it in as

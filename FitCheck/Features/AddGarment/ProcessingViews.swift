@@ -254,6 +254,15 @@ struct ReviewView: View {
                                     }
                                 }
                                 .tint(theme.foregroundSecondary)
+                                // A role still sitting on the previous
+                                // category's mapping was never chosen, so it
+                                // follows the new category; one the wearer
+                                // picked is an override and stays picked.
+                                .onChange(of: edited.category) { oldCategory, newCategory in
+                                    if edited.role == oldCategory.role {
+                                        edited.role = newCategory.role
+                                    }
+                                }
                             }
                             InsetRow(title: l("Season", table: "AddGarment")) {
                                 Picker("", selection: $edited.season) {
