@@ -143,6 +143,8 @@ The commit and the timestamp are stamped into the generated `Info.plist` by a `p
 
 **The name is scored on the words it shares, not on its string.** A name is free text on both sides — the key says "Wool Coat" and the model may answer "navy wool coat" — so `name_tokens` lowercases both, drops punctuation, splits on whitespace and removes duplicates, then counts the key's words the answer carried: `correct` is the words matched, `evaluated` the words the key named, summed over the rows where both sides named something. It is the one measure counted in words rather than garments, and a row either side leaves unnamed is left out of it, so a run on a device without the model reports zero answers rather than zero percent.
 
+**The name has a second measure, its shape.** `name_rubric` asks, garment by garment, whether the predicted name follows the prompt's rubric: two or three words, at least one a garment type, and at least one other a modifier that is not a stopword and not a second type noun, so "denim jacket" conforms and "blue fleece" does not. It sits beside `name_tokens`, because a name can share every word with the key and still be written the wrong way; a row left unnamed is not evaluated, never counted as a miss.
+
 ## Constraints that shape the design
 
 The app is **on-device only** — no backend, no accounts. Photos, wardrobe data, and outfit-generation logic stay on the device. Anything that would send user data off-device contradicts the product's core premise.

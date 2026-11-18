@@ -166,6 +166,15 @@ struct NameScoreCase: Sendable, CustomStringConvertible {
     var description: String { name }
 }
 
+/// One predicted garment name and whether it has the shape the prompt asks for.
+struct NameRubricCase: Sendable, CustomStringConvertible {
+    let name: String
+    let predictedName: String
+    let conforms: Bool
+
+    var description: String { name }
+}
+
 /// One colour list and the names it should be read as.
 struct TokenCase: Sendable, CustomStringConvertible {
     let name: String
@@ -404,6 +413,10 @@ enum ReportFixture {
         // "Tee" carried one of its two words, and the garment nobody answered is
         // left out of the words that could be judged.
         MeasureExpectation(measure: .nameTokens, correct: 3, total: 4),
+        // The two named garments are judged on their shape: "Clean Coat" is a
+        // modifier and a type, bare "Tee" names no type at all, and the garment
+        // nobody answered is left out rather than counted as a badly written name.
+        MeasureExpectation(measure: .nameRubric, correct: 1, total: 2),
     ]
 }
 
@@ -1090,6 +1103,138 @@ struct ClassifierBenchmarkTests {
         #expect(score.total == fixture.expected, "\(fixture)")
     }
 
+    /// The rubric is about shape, not vocabulary: two or three words, one of them
+    /// a garment type, and one of them a modifier — not a stopword, and not a
+    /// second type, because "coat jacket" names two garments and no quality of
+    /// either. Case and spacing are how the answer was typed, not what it said.
+    private static let nameRubricCases: [NameRubricCase] = [
+        NameRubricCase(
+            name: "A modifier and a type are a name",
+            predictedName: "Navy Wool Coat",
+            conforms: true
+        ),
+        NameRubricCase(name: "Two words are a name", predictedName: "Denim Jacket", conforms: true),
+        NameRubricCase(
+            name: "A plural type is a type, as the answer key itself names it",
+            predictedName: "Stacking Rings",
+            conforms: true
+        ),
+        NameRubricCase(
+            name: "The singular of that same type conforms too",
+            predictedName: "Statement Ring",
+            conforms: true
+        ),
+        NameRubricCase(
+            name: "A plural type from another category is a type",
+            predictedName: "Silk Scarves",
+            conforms: true
+        ),
+        NameRubricCase(
+            name: "Case and doubled space are not a different shape",
+            predictedName: "  DENIM   jacket  ",
+            conforms: true
+        ),
+        NameRubricCase(
+            name: "Punctuation is not a different shape",
+            predictedName: "Wool, Coat!",
+            conforms: true
+        ),
+        NameRubricCase(name: "One word names no type", predictedName: "Coat", conforms: false),
+        NameRubricCase(
+            name: "Four words are a description, not a name",
+            predictedName: "Navy Wool Winter Coat",
+            conforms: false
+        ),
+        NameRubricCase(
+            name: "A modifier with no type is no name",
+            predictedName: "Blue Fleece",
+            conforms: false
+        ),
+        NameRubricCase(
+            name: "A second type noun is not a modifier",
+            predictedName: "Coat Jacket",
+            conforms: false
+        ),
+        NameRubricCase(name: "A stopword is not a modifier", predictedName: "the coat", conforms: false),
+    ]
+
+    @Test("A name follows the rubric only when it names a type and a quality of it",
+          arguments: nameRubricCases)
+    func aNameFollowsTheRubric(fixture: NameRubricCase) {
+        let testSubject = ClassifierBenchmark.self
+
+        #expect(
+            testSubject.conformsToNameRubric(fixture.predictedName) == fixture.conforms,
+            "\(fixture)"
+        )
+    }
+
+    /// One garment is one answer to the rubric, so the report counts the verdict
+    /// the table reaches — and the summary's last line carries it out unchanged.
+    @Test("The rubric is scored per garment and written last in the summary",
+          arguments: nameRubricCases)
+    func theRubricIsScoredPerGarment(fixture: NameRubricCase) throws {
+        let testSubject = ClassifierBenchmark.self
+        let entry = BenchmarkEntry(
+            asset: Baseline.asset,
+            name: Baseline.name,
+            truth: Baseline.truth,
+            prediction: Baseline.prediction.named(fixture.predictedName)
+        )
+
+        let report = testSubject.report(for: [entry])
+        let score = try #require(report.score(.nameRubric), "\(fixture): the report scored no rubric")
+        let percentage = fixture.conforms ? "100.0%" : "0.0%"
+        let last = testSubject
+            .csv(report, metadata: MetadataFixture.metadata)
+            .split(separator: "\n", omittingEmptySubsequences: true)
+            .last
+            .map(String.init)
+
+        #expect(score.correct == (fixture.conforms ? 1 : 0), "\(fixture)")
+        #expect(score.total == 1, "\(fixture)")
+        #expect(
+            last == "name_rubric,\(percentage),\(score.correct),\(score.total)",
+            "\(fixture): the summary's last line disagrees with the report"
+        )
+    }
+
+    /// The answers a run without the model produces: nothing to judge, so the
+    /// rubric's total is zero rather than a garment it named badly.
+    private static let unnamedNameCases: [PredictedNameCase] = [
+        PredictedNameCase(
+            name: "An empty name",
+            prediction: Baseline.prediction.named(""),
+            expected: ""
+        ),
+        PredictedNameCase(
+            name: "A whitespace-only name",
+            prediction: Baseline.prediction.named("   "),
+            expected: ""
+        ),
+        PredictedNameCase(name: "No answer at all", prediction: nil, expected: ""),
+    ]
+
+    @Test("A garment the run left unnamed is not evaluated, never a miss",
+          arguments: unnamedNameCases)
+    func anUnnamedGarmentIsNotEvaluated(fixture: PredictedNameCase) throws {
+        let testSubject = ClassifierBenchmark.self
+        let entry = BenchmarkEntry(
+            asset: Baseline.asset,
+            name: Baseline.name,
+            truth: Baseline.truth,
+            prediction: fixture.prediction
+        )
+
+        let report = testSubject.report(for: [entry])
+        let row = try #require(report.rows.first, "\(fixture): the run produced no row")
+        let score = try #require(report.score(.nameRubric), "\(fixture): the report scored no rubric")
+
+        #expect(row.predictedName == fixture.expected, "\(fixture)")
+        #expect(score.correct == 0, "\(fixture)")
+        #expect(score.total == 0, "\(fixture): an unnamed garment costs the rubric nothing")
+    }
+
     // MARK: - The run
 
     /// Every measure is over the garments that could be judged, which is why a
@@ -1270,6 +1415,7 @@ struct ClassifierBenchmarkTests {
         colours_family_coverage,100.0%,1,1
         colours_family_recall,100.0%,2,2
         name_tokens,100.0%,2,2
+        name_rubric,100.0%,1,1
 
         """
 
@@ -1393,23 +1539,27 @@ struct ClassifierBenchmarkTests {
         }
     }
 
-    /// The name is the one measure counted in words rather than garments, and it
-    /// is written last, after the fields and the two readings of colours, with
-    /// the same four columns as every other measure.
-    @Test("The summary lists the name score as words matched, last")
+    /// The name is scored twice — the words it shares with the key, then the
+    /// shape it was written in — so the summary closes with `name_tokens` and
+    /// `name_rubric`, with the same four columns as every other measure.
+    @Test("The summary lists the name's words and then its rubric, last")
     func summaryListsTheNameScore() {
         let testSubject = ClassifierBenchmark.self
         let report = testSubject.report(for: ReportFixture.entries)
-        let expectedLine = "name_tokens,75.0%,3,4"
 
         let csv = testSubject.csv(report, metadata: MetadataFixture.metadata)
         let lines = csv.split(separator: "\n", omittingEmptySubsequences: false)
             .map(String.init)
             .filter { !$0.isEmpty }
 
-        #expect(BenchmarkMeasure.allCases.last == .nameTokens)
+        #expect(
+            BenchmarkMeasure.allCases.suffix(2).elementsEqual([BenchmarkMeasure.nameTokens, .nameRubric])
+        )
         #expect(lines.contains("field,accuracy,correct,evaluated"))
-        #expect(lines.last == expectedLine, "the name is the summary's last measure")
+        #expect(
+            lines.suffix(2).elementsEqual(["name_tokens,75.0%,3,4", "name_rubric,50.0%,1,2"]),
+            "the name's two measures are the summary's last lines, in that order"
+        )
     }
 
     /// The decimal point belongs to the file alone: a locale that writes a comma

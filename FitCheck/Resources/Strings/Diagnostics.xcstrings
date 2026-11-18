@@ -241,6 +241,22 @@
         }
       }
     },
+    "Name · follows the rubric" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Name · follows the rubric"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nome · rispetta la regola"
+          }
+        }
+      }
+    },
     "Name · words matched" : {
       "localizations" : {
         "en" : {
