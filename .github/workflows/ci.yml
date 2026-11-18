@@ -2,11 +2,13 @@ name: CI
 
 # The project is generated, so every job regenerates it before building:
 # `FitCheck.xcodeproj` is not in the repository and must never be.
+# Pull requests into main only. A push to a feature branch or to main does not
+# start a run: the PR run already tests the merge commit, and the local
+# pre-push hook guards main. This keeps the macOS minutes for the review that
+# actually decides a merge.
 on:
-  push:
-    branches: [main]
   pull_request:
-  workflow_dispatch:
+    branches: [main]
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -74,11 +76,9 @@ jobs:
           xcrun xccov view --report TestResults.xcresult || true
 
       # 100% on every file the pull request touches, or a line in
-      # scripts/coverage-allowlist.txt saying why it cannot be reached. On a
-      # push to main there is no base branch to diff against, and the merge
-      # already ran the gate.
+      # scripts/coverage-allowlist.txt saying why it cannot be reached.
       - name: Enforce coverage on touched files
-        if: success() && github.event_name == 'pull_request'
+        if: success()
         run: |
           /usr/bin/python3 scripts/coverage_gate.py \
             --base "origin/${{ github.base_ref }}" \
