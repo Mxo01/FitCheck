@@ -116,7 +116,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pantaloni"
+            "value" : "Pantaloni e Gonne"
           }
         }
       }
@@ -372,7 +372,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Capispalla"
+            "value" : "Giacche e Giubbotti"
           }
         }
       }
@@ -516,7 +516,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Top"
+            "value" : "Maglie e Top"
           }
         }
       }

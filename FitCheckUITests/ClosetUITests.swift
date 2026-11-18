@@ -143,7 +143,7 @@ final class ClosetUITests: XCTestCase {
         app.buttons["Delete 1"].firstMatch.tap()
 
         XCTAssertTrue(
-            app.staticTexts["No outerwear yet"].waitForExistence(timeout: 5),
+            app.staticTexts["No garments in this category"].waitForExistence(timeout: 5),
             "An emptied filter should say so, not claim the closet is empty"
         )
         XCTAssertFalse(

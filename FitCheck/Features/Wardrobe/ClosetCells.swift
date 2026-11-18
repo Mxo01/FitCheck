@@ -462,6 +462,7 @@ struct ItemDetailSheet: View {
 
     @Environment(\.theme) private var theme
     @Environment(\.localization) private var l
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     /// 22pt bold: the garment's name as the sheet's title, at title2's size.
     @ScaledMetric(relativeTo: .title2) private var nameSize: CGFloat = 22
@@ -496,46 +497,7 @@ struct ItemDetailSheet: View {
         @Bindable var item = item
 
         VStack(spacing: 0) {
-            HStack(alignment: .top, spacing: 16) {
-                // The photograph keeps its 132×150 frame at every text size:
-                // it is not a label, and the name beside it needs the width
-                // more than the picture needs the height.
-                GarmentThumbnail(item: item, cornerRadius: 20)
-                    .frame(width: 132, height: 150)
-                    .shadow(color: .black.opacity(0.07), radius: 9, y: 6)
-
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(item.name)
-                        .font(.system(size: nameSize, weight: .bold))
-                        .foregroundStyle(theme.foreground)
-
-                    // Side by side at the default size, stacked past it: at
-                    // AX5 "Autunno" beside "Mai indossato" is two truncated
-                    // words, and a wrapped pair reads where neither fits.
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 6) {
-                            badge(item.category.localizedLabel(l))
-                            badge(item.wornLabel(l))
-                        }
-                        VStack(alignment: .leading, spacing: 6) {
-                            badge(item.category.localizedLabel(l))
-                            badge(item.wornLabel(l))
-                        }
-                    }
-
-                    Text(l("COLOUR PALETTE", table: "Wardrobe"))
-                        .font(.system(size: eyebrowSize))
-                        .tracking(0.5)
-                        .foregroundStyle(theme.foregroundTertiary)
-                        .padding(.top, 4)
-
-                    Text(item.colours.isEmpty ? l("Not detected", table: "Wardrobe") : item.colours)
-                        .font(.system(size: bodySize))
-                        .foregroundStyle(theme.foreground)
-                }
-
-                Spacer(minLength: 0)
-            }
+            header
 
             InsetCard {
                 // The two fields a person can judge on sight, and the ones the
@@ -619,6 +581,71 @@ struct ItemDetailSheet: View {
         // Edits land on the model as they're made; this makes sure they
         // reach the store even if the app is closed before autosave runs.
         .onDisappear { try? item.modelContext?.save() }
+    }
+
+    /// The sheet's opening: the garment's photograph and the facts read off it.
+    ///
+    /// Side by side is the default, because a 132pt picture and a name share
+    /// the sheet's width comfortably. At the accessibility sizes it is not:
+    /// both halves scale, the picture keeps its 132pt beside a name that now
+    /// needs the whole width, and the badges it sits under wrap mid-word. So
+    /// there the picture goes on top and the words take the full width below
+    /// it — "Giubbotti" and "Indossato" then break at their spaces.
+    @ViewBuilder
+    private var header: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 16) {
+                photograph
+                nameAndReadings
+            }
+        } else {
+            HStack(alignment: .top, spacing: 16) {
+                photograph
+                nameAndReadings
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    private var photograph: some View {
+        // The photograph keeps its 132×150 frame at every text size:
+        // it is not a label, and the name beside it needs the width
+        // more than the picture needs the height.
+        GarmentThumbnail(item: item, cornerRadius: 20)
+            .frame(width: 132, height: 150)
+            .shadow(color: .black.opacity(0.07), radius: 9, y: 6)
+    }
+
+    private var nameAndReadings: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(item.name)
+                .font(.system(size: nameSize, weight: .bold))
+                .foregroundStyle(theme.foreground)
+
+            // Side by side at the default size, stacked past it: at
+            // AX5 "Autunno" beside "Mai indossato" is two truncated
+            // words, and a wrapped pair reads where neither fits.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) {
+                    badge(item.category.localizedLabel(l))
+                    badge(item.wornLabel(l))
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    badge(item.category.localizedLabel(l))
+                    badge(item.wornLabel(l))
+                }
+            }
+
+            Text(l("COLOUR PALETTE", table: "Wardrobe"))
+                .font(.system(size: eyebrowSize))
+                .tracking(0.5)
+                .foregroundStyle(theme.foregroundTertiary)
+                .padding(.top, 4)
+
+            Text(item.colours.isEmpty ? l("Not detected", table: "Wardrobe") : item.colours)
+                .font(.system(size: bodySize))
+                .foregroundStyle(theme.foreground)
+        }
     }
 
     /// `label` is a closure rather than a key path: the English form lives on

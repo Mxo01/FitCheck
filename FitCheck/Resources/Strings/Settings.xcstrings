@@ -60,7 +60,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Informale"
+            "value" : "Sportivo"
           }
         }
       }
@@ -108,7 +108,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sensibilità al freddo"
+            "value" : "Sensibilità alle temperature"
           }
         }
       }
@@ -124,7 +124,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Promemoria del mattino"
+            "value" : "Promemoria al mattino"
           }
         }
       }
@@ -268,7 +268,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Formale"
+            "value" : "Elegante"
           }
         }
       }
@@ -348,7 +348,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ampiezza del look"
+            "value" : "Complessità del look"
           }
         }
       }
@@ -476,7 +476,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Soffre il freddo"
+            "value" : "Soffro il freddo"
           }
         }
       }
@@ -492,7 +492,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Soffre il caldo"
+            "value" : "Soffro il caldo"
           }
         }
       }
@@ -524,7 +524,7 @@
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Casual curato"
+            "value" : "Casual"
           }
         }
       }
@@ -667,13 +667,13 @@
               "one" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "ZIP · %lld elemento"
+                  "value" : "ZIP · %lld capo"
                 }
               },
               "other" : {
                 "stringUnit" : {
                   "state" : "translated",
-                  "value" : "ZIP · %lld elementi"
+                  "value" : "ZIP · %lld capi"
                 }
               }
             }
