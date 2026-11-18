@@ -76,6 +76,17 @@ struct Theme {
     static let pink = Color(hex: 0xFF375F)
     static let greenDeep = Color(hex: 0x1B6E31)
 
+    /// The two greys of `Checkerboard`, the ground a cut-out is read against.
+    ///
+    /// Fixed across schemes on purpose, and mid-tone on purpose: the review
+    /// preview used to draw the cut-out over `stage`, and in dark mode that
+    /// near-black made a black garment indistinguishable from a cut-out that
+    /// had failed. A light ground would fail the same way on a white one, so
+    /// both extremes have to stay readable and neither scheme can own the
+    /// answer.
+    static let checkerLight = Color(hex: 0x9C9CA4)
+    static let checkerDark = Color(hex: 0x8A8A92)
+
     // MARK: Metrics
 
     /// Action buttons always appear in pairs — an accent button with a glass
@@ -220,6 +231,51 @@ struct HatchPattern: View {
                 context.stroke(path, with: .color(color), lineWidth: spacing)
                 offset += spacing * 2
             }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// The mid-tone check a cut-out is drawn on.
+///
+/// A cut-out carries transparency where the background was, so the ground
+/// behind it is what the garment's outline is read against. The review preview
+/// used to put it on `stage`, and in dark mode a near-black wash swallowed a
+/// black garment whole. One flat light ground would lose a white one the same
+/// way, so the ground alternates between two greys and the edge of a garment
+/// close to either still shows. Both greys stay fixed across schemes: the
+/// whole point is that the garment's own colour is what varies.
+///
+/// Decorative and untouchable — nothing in it is sized for text, so the cell
+/// stays a fixed measure rather than a scaled one.
+struct Checkerboard: View {
+    var light: Color = Theme.checkerLight
+    var dark: Color = Theme.checkerDark
+    var cell: CGFloat = 14
+
+    var body: some View {
+        Canvas { context, size in
+            context.fill(
+                Path(CGRect(origin: .zero, size: size)),
+                with: .color(light)
+            )
+
+            let columns = Int((size.width / cell).rounded(.up))
+            let rows = Int((size.height / cell).rounded(.up))
+            var squares = Path()
+            for row in 0 ..< rows {
+                for column in 0 ..< columns where (row + column).isMultiple(of: 2) {
+                    squares.addRect(
+                        CGRect(
+                            x: CGFloat(column) * cell,
+                            y: CGFloat(row) * cell,
+                            width: cell,
+                            height: cell
+                        )
+                    )
+                }
+            }
+            context.fill(squares, with: .color(dark))
         }
         .allowsHitTesting(false)
     }

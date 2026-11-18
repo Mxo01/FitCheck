@@ -1,5 +1,6 @@
 import CoreGraphics
 import CoreImage
+import CoreVideo
 import Foundation
 import Testing
 @testable import FitCheck
@@ -121,6 +122,195 @@ private func render(_ image: CIImage, in rect: CGRect) -> Raster {
         colorSpace: CGColorSpaceCreateDeviceRGB()
     )
     return Raster(width: width, height: height, bytes: bytes)
+}
+
+// MARK: - Synthetic pixel buffers
+
+/// One of the pixel formats a mask arrives in, and how many bytes one pixel of
+/// it occupies.
+enum MaskFormat: Sendable {
+    /// One component of a single byte: the value is the alpha.
+    case grey
+    /// One component of a 32-bit float, in 0...1.
+    case intensity
+    /// Interleaved 32-bit BGRA, with the alpha in the fourth byte.
+    case bgra
+    /// Interleaved 32-bit ARGB, with the alpha in the first byte.
+    case argb
+
+    var pixelFormat: OSType {
+        switch self {
+        case .grey: kCVPixelFormatType_OneComponent8
+        case .intensity: kCVPixelFormatType_OneComponent32Float
+        case .bgra: kCVPixelFormatType_32BGRA
+        case .argb: kCVPixelFormatType_32ARGB
+        }
+    }
+
+    /// What a row has to hold, per column.
+    var components: Int {
+        switch self {
+        case .grey: 1
+        case .intensity, .bgra, .argb: 4
+        }
+    }
+}
+
+/// One pixel as a buffer carries it, and the alpha the matte must read out of
+/// it. The name says which sample the expectation belongs to, so a failure
+/// names the value rather than a column.
+struct MaskPixel: Sendable, CustomStringConvertible {
+    let name: String
+    let bytes: [UInt8]
+    let alpha: UInt8
+
+    var description: String { name }
+
+    /// The byte a channel the matte has to ignore carries, distinct from every
+    /// alpha in the tables so a wrong byte reads as a wrong value.
+    private static let filler: UInt8 = 0x11
+
+    /// A single-component 8-bit mask, whose value is its alpha.
+    static func grey(_ value: UInt8, named name: String) -> MaskPixel {
+        MaskPixel(name: name, bytes: [value], alpha: value)
+    }
+
+    /// A 32-bit float sample and the alpha it must become: 0...1 spans the
+    /// matte, a sample outside it is clamped, and one that is not a number is
+    /// read as clear rather than trapping the cast.
+    static func intensity(_ sample: Float, alpha: UInt8, named name: String) -> MaskPixel {
+        MaskPixel(
+            name: name,
+            bytes: withUnsafeBytes(of: sample.bitPattern) { Array($0) },
+            alpha: alpha
+        )
+    }
+
+    /// An interleaved pixel whose alpha is one of its bytes.
+    static func channel(_ alpha: UInt8, at byte: Int, named name: String) -> MaskPixel {
+        var bytes = [UInt8](repeating: filler, count: 4)
+        bytes[byte] = alpha
+        return MaskPixel(name: name, bytes: bytes, alpha: alpha)
+    }
+}
+
+/// One mask format and the rows a synthetic buffer of it carries, with the
+/// alpha each pixel must produce.
+struct MaskBufferFixture: Sendable, CustomStringConvertible {
+    let name: String
+    let format: MaskFormat
+    let rows: [[MaskPixel]]
+
+    init(name: String, format: MaskFormat, rows: [[MaskPixel]]) {
+        self.name = name
+        self.format = format
+        self.rows = rows
+    }
+
+    /// A buffer `columns` wide with one named sample per row, repeated across
+    /// the row: what a padded stride has to keep apart.
+    init(name: String, format: MaskFormat, columns: Int, samples: [MaskPixel]) {
+        self.init(
+            name: name,
+            format: format,
+            rows: samples.map { [MaskPixel](repeating: $0, count: columns) }
+        )
+    }
+
+    var description: String { name }
+
+    var width: Int { rows.first?.count ?? 0 }
+    var height: Int { rows.count }
+}
+
+/// The byte a synthetic buffer's padding is filled with: one no fixture
+/// expects to read, so a reader striding by the width instead of by
+/// `bytesPerRow` lands on it and is caught.
+private enum StridePadding {
+    static let byte: UInt8 = 0
+    static let alignment = 64
+}
+
+/// Why a synthetic buffer could not be built: a fixture that disagrees with
+/// itself, or Core Video refusing the format.
+private enum BufferBuildError: Error {
+    case raggedRows
+    case baseAddressUnavailable
+    case creationFailed(CVReturn)
+}
+
+/// A buffer of any format, with its pixels as Core Video painted them — all
+/// the tests that never read a sample need.
+private func makeEmptyPixelBuffer(
+    format: OSType,
+    width: Int,
+    height: Int,
+    alignment: Int? = nil
+) throws -> CVPixelBuffer {
+    var attributes: [CFString: Any] = [:]
+    if let alignment {
+        attributes[kCVPixelBufferBytesPerRowAlignmentKey] = alignment
+    }
+
+    var buffer: CVPixelBuffer?
+    let status = CVPixelBufferCreate(
+        kCFAllocatorDefault,
+        width,
+        height,
+        format,
+        attributes as CFDictionary,
+        &buffer
+    )
+    guard status == kCVReturnSuccess, let buffer else {
+        throw BufferBuildError.creationFailed(status)
+    }
+    return buffer
+}
+
+/// A buffer of `format` with `rows` written into it, one row at a time through
+/// the locked base address, and every byte of each row's padding set to
+/// `padding`.
+private func makePixelBuffer(
+    format: MaskFormat,
+    rows: [[MaskPixel]],
+    padding: UInt8 = 0,
+    alignment: Int? = nil
+) throws -> CVPixelBuffer {
+    guard let first = rows.first,
+          rows.allSatisfy({ row in
+              row.count == first.count
+                  && row.allSatisfy { $0.bytes.count == format.components }
+          }) else { throw BufferBuildError.raggedRows }
+
+    let buffer = try makeEmptyPixelBuffer(
+        format: format.pixelFormat,
+        width: first.count,
+        height: rows.count,
+        alignment: alignment
+    )
+
+    CVPixelBufferLockBaseAddress(buffer, [])
+    defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+    guard let base = CVPixelBufferGetBaseAddress(buffer) else {
+        throw BufferBuildError.baseAddressUnavailable
+    }
+
+    let rowBytes = CVPixelBufferGetBytesPerRow(buffer)
+    for (index, row) in rows.enumerated() {
+        let start = base.assumingMemoryBound(to: UInt8.self)
+            .advanced(by: index * rowBytes)
+        start.update(repeating: padding, count: rowBytes)
+
+        var offset = 0
+        for pixel in row {
+            for byte in pixel.bytes {
+                start[offset] = byte
+                offset += 1
+            }
+        }
+    }
+
+    return buffer
 }
 
 // MARK: - Fixtures
@@ -403,6 +593,230 @@ struct CutoutMatteTests {
         let largest = testSubject.largestIndex(among: fixture.mattes)
 
         #expect(largest == fixture.largest, "\(fixture)")
+    }
+
+    // MARK: - Reading a pixel buffer
+
+    private static let bufferFixtures: [MaskBufferFixture] = [
+        MaskBufferFixture(
+            name: "An 8-bit mask's bytes are its alpha",
+            format: .grey,
+            rows: [
+                [
+                    .grey(255, named: "opaque"),
+                    .grey(0, named: "clear"),
+                    .grey(128, named: "half"),
+                ],
+                [
+                    .grey(1, named: "barely there"),
+                    .grey(254, named: "nearly opaque"),
+                    .grey(64, named: "a quarter"),
+                ],
+            ]
+        ),
+        MaskBufferFixture(
+            name: "A float mask's samples span the matte and clamp beyond it",
+            format: .intensity,
+            rows: [
+                [
+                    .intensity(1, alpha: Alpha.opaque, named: "1.0 is opaque"),
+                    .intensity(0.5, alpha: 128, named: "0.5 is halfway"),
+                    .intensity(0.25, alpha: 64, named: "0.25 is a quarter"),
+                    .intensity(0, alpha: Alpha.clear, named: "0.0 is clear"),
+                ],
+                [
+                    .intensity(1.5, alpha: Alpha.opaque, named: "1.5 clamps to opaque"),
+                    .intensity(-0.5, alpha: Alpha.clear, named: "-0.5 clamps to clear"),
+                    .intensity(.nan, alpha: Alpha.clear, named: "NaN is clear"),
+                    .intensity(.infinity, alpha: Alpha.clear, named: "+infinity is clear"),
+                ],
+                [
+                    .intensity(-.infinity, alpha: Alpha.clear, named: "-infinity is clear"),
+                    .intensity(1, alpha: Alpha.opaque, named: "1.0 is opaque"),
+                    .intensity(0.75, alpha: 191, named: "0.75 is three quarters"),
+                    .intensity(0.2, alpha: 51, named: "0.2 is a fifth"),
+                ],
+            ]
+        ),
+        MaskBufferFixture(
+            name: "A BGRA mask's alpha is its fourth byte",
+            format: .bgra,
+            rows: [
+                [
+                    .channel(255, at: 3, named: "opaque"),
+                    .channel(0, at: 3, named: "clear"),
+                    .channel(128, at: 3, named: "half"),
+                ],
+                [
+                    .channel(64, at: 3, named: "a quarter"),
+                    .channel(1, at: 3, named: "barely there"),
+                    .channel(200, at: 3, named: "mostly opaque"),
+                ],
+            ]
+        ),
+        MaskBufferFixture(
+            name: "An ARGB mask's alpha is its first byte",
+            format: .argb,
+            rows: [
+                [
+                    .channel(255, at: 0, named: "opaque"),
+                    .channel(0, at: 0, named: "clear"),
+                    .channel(128, at: 0, named: "half"),
+                ],
+                [
+                    .channel(64, at: 0, named: "a quarter"),
+                    .channel(1, at: 0, named: "barely there"),
+                    .channel(200, at: 0, named: "mostly opaque"),
+                ],
+            ]
+        ),
+    ]
+
+    @Test("A mask's alpha lands in the matte for every format the app reads",
+          arguments: bufferFixtures)
+    func bufferAlphaLandsInTheMatte(fixture: MaskBufferFixture) throws {
+        let testSubject = CutoutMatte.self
+        let buffer = try makePixelBuffer(format: fixture.format, rows: fixture.rows)
+
+        let matte = try #require(
+            testSubject.matte(from: buffer),
+            "\(fixture): a format the app reads was refused"
+        )
+
+        #expect(matte.width == fixture.width, "\(fixture): wrong width")
+        #expect(matte.height == fixture.height, "\(fixture): wrong height")
+        #expect(matte.origin == .zero, "\(fixture): a full-frame mask was moved")
+        #expect(matte.isWellFormed, "\(fixture): the matte disagrees with its size")
+        guard matte.width == fixture.width,
+              matte.height == fixture.height,
+              matte.isWellFormed else { return }
+
+        for row in 0..<fixture.height {
+            let read = Array(
+                matte.alpha[(row * fixture.width)..<((row + 1) * fixture.width)]
+            )
+            #expect(read == fixture.rows[row].map(\.alpha), "\(fixture): row \(row)")
+        }
+    }
+
+    private static let paddingFixtures: [MaskBufferFixture] = [
+        MaskBufferFixture(
+            name: "An 8-bit mask's padded rows are read whole",
+            format: .grey,
+            columns: 3,
+            samples: [
+                .grey(255, named: "an opaque row"),
+                .grey(128, named: "a half row"),
+                .grey(64, named: "a quarter row"),
+            ]
+        ),
+        MaskBufferFixture(
+            name: "A float mask's padded rows are read whole",
+            format: .intensity,
+            columns: 3,
+            samples: [
+                .intensity(1, alpha: Alpha.opaque, named: "an opaque row"),
+                .intensity(0.5, alpha: 128, named: "a half row"),
+                .intensity(0.25, alpha: 64, named: "a quarter row"),
+            ]
+        ),
+        MaskBufferFixture(
+            name: "A BGRA mask's padded rows are read whole",
+            format: .bgra,
+            columns: 3,
+            samples: [
+                .channel(255, at: 3, named: "an opaque row"),
+                .channel(128, at: 3, named: "a half row"),
+                .channel(64, at: 3, named: "a quarter row"),
+            ]
+        ),
+        MaskBufferFixture(
+            name: "An ARGB mask's padded rows are read whole",
+            format: .argb,
+            columns: 3,
+            samples: [
+                .channel(255, at: 0, named: "an opaque row"),
+                .channel(128, at: 0, named: "a half row"),
+                .channel(64, at: 0, named: "a quarter row"),
+            ]
+        ),
+    ]
+
+    @Test("A mask's rows are read at the buffer's own stride, padding and all",
+          arguments: paddingFixtures)
+    func paddedRowsFollowTheBufferStride(fixture: MaskBufferFixture) throws {
+        let testSubject = CutoutMatte.self
+        let buffer = try makePixelBuffer(
+            format: fixture.format,
+            rows: fixture.rows,
+            padding: StridePadding.byte,
+            alignment: StridePadding.alignment
+        )
+
+        let rowBytes = CVPixelBufferGetBytesPerRow(buffer)
+        let needed = fixture.width * fixture.format.components
+        // A platform that lays rows out tight leaves no padding to respect;
+        // reading the pixels themselves is the values fixtures' business.
+        guard rowBytes > needed else { return }
+
+        let matte = try #require(
+            testSubject.matte(from: buffer),
+            "\(fixture): a padded buffer was refused"
+        )
+
+        #expect(matte.width == fixture.width, "\(fixture): wrong width")
+        #expect(matte.height == fixture.height, "\(fixture): wrong height")
+        guard matte.width == fixture.width, matte.height == fixture.height else { return }
+
+        for row in 0..<fixture.height {
+            let read = Array(
+                matte.alpha[(row * fixture.width)..<((row + 1) * fixture.width)]
+            )
+            #expect(
+                read == fixture.rows[row].map(\.alpha),
+                "\(fixture): row \(row) read past its pixels"
+            )
+        }
+    }
+
+    /// The regression: Vision's mask is 32-bit float, and reading it one byte
+    /// per pixel read the low byte of the sample's bit pattern instead — zero
+    /// for a 1.0 sample — so a full garment came out empty. A 1.0 sample is
+    /// opaque, not clear.
+    @Test("A 1.0 float mask sample reads as opaque, not as the low byte of its float")
+    func floatSampleReadsAsOpaque() throws {
+        let testSubject = CutoutMatte.self
+        let buffer = try makePixelBuffer(
+            format: .intensity,
+            rows: [[.intensity(1, alpha: Alpha.opaque, named: "the garment")]]
+        )
+
+        let matte = try #require(
+            testSubject.matte(from: buffer),
+            "a float mask was refused"
+        )
+
+        let alpha = matte.alpha.first ?? Alpha.clear
+        #expect(
+            alpha == Alpha.opaque,
+            "a 1.0 sample read as \(alpha), not as \(Alpha.opaque)"
+        )
+        #expect(matte.alpha.count == 1, "a one-pixel mask became \(matte.alpha.count)")
+    }
+
+    @Test("A mask in a format the app cannot read is refused")
+    func unsupportedFormatIsRefused() throws {
+        let testSubject = CutoutMatte.self
+        let buffer = try makeEmptyPixelBuffer(
+            format: kCVPixelFormatType_24RGB,
+            width: 3,
+            height: 2
+        )
+
+        #expect(
+            testSubject.matte(from: buffer) == nil,
+            "a 24-bit RGB mask was read as though it carried an alpha channel"
+        )
     }
 
     // MARK: - Refining
