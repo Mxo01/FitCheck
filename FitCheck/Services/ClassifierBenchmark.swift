@@ -107,15 +107,17 @@ struct BenchmarkRow: Equatable, Sendable {
 }
 
 /// The measures a report scores. The five single fields first, then the two
-/// ways colours are judged: the whole set, and each name in it.
+/// ways colours are judged: the garment as a whole, and each family it names.
 enum BenchmarkMeasure: String, CaseIterable, Sendable {
     case category
     case warmth
     case season
     case bodyArea = "body_area"
     case role
-    case coloursExactSet = "colours_exact_set"
-    case coloursTokenRecall = "colours_token_recall"
+    /// Garments whose every answer-key colour family the prediction named.
+    case coloursFamilyCoverage = "colours_family_coverage"
+    /// Colour families the prediction named, over the ones the key named.
+    case coloursFamilyRecall = "colours_family_recall"
 }
 
 /// How often one measure was right.
@@ -155,8 +157,8 @@ struct BenchmarkReport: Equatable, Sendable {
 /// ground truth, then written as a CSV.
 ///
 /// Pure on purpose — no image, no model, no bundle, no file — so every rule
-/// here is provable from the unit target: which labels are equal, what a colour
-/// name is once normalised, how many answers a field's percentage is out of,
+/// here is provable from the unit target: which labels are equal, what colour
+/// family a name belongs to, how many answers a field's percentage is out of,
 /// and how a value is quoted. The device-only half that loads the PNGs and asks
 /// the model lives in `ClassifierBenchmarkView`, compiled into Debug alone.
 enum ClassifierBenchmark {
@@ -202,18 +204,20 @@ enum ClassifierBenchmark {
             )
         }
 
-        // Token recall is a second reading of the same colour names: the
-        // exact-set measure above asks whether the whole answer was right, and
-        // this one asks how many of the names it got at all.
+        // The second reading of colours is over families rather than garments:
+        // how many of the families the key named came back at all. A prediction
+        // that misses one family on one garment then costs one family instead
+        // of the whole row, which is the difference between "it said sand where
+        // the key said beige" and "it was wrong about the garment".
         let recall = entries.reduce(into: (matched: 0, expected: 0)) { total, entry in
             guard let truth = entry.truth, let prediction = entry.prediction else { return }
-            let expected = self.tokens(in: truth.colours)
-            let actual = Set(self.tokens(in: prediction.colours))
-            total.matched += expected.filter(actual.contains).count
+            let expected = self.families(in: truth.colours)
+            let predicted = self.families(in: prediction.colours)
+            total.matched += expected.intersection(predicted).count
             total.expected += expected.count
         }
         scores.append(
-            BenchmarkScore(measure: .coloursTokenRecall, correct: recall.matched, total: recall.expected)
+            BenchmarkScore(measure: .coloursFamilyRecall, correct: recall.matched, total: recall.expected)
         )
 
         return BenchmarkReport(
@@ -237,25 +241,105 @@ enum ClassifierBenchmark {
 
         return colours
             .split(separator: ",")
-            .map { name in
-                name.lowercased()
-                    .split(whereSeparator: \.isWhitespace)
-                    .joined(separator: " ")
-            }
+            .map { normalised(String($0)) }
             .filter { !$0.isEmpty && seen.insert($0).inserted }
+    }
+
+    /// The families a colours list names, once each: "sand, beige" is one
+    /// family, and so is "sand, sabbia".
+    static func families(in colours: String) -> Set<String> {
+        Set(tokens(in: colours).map { family(for: $0) })
+    }
+
+    /// The canonical family a colour name belongs to, or the name itself when
+    /// no family knows it.
+    ///
+    /// The whole name is looked up first, because a compound name is not always
+    /// the sum of its words — "ice blue" and "washed black" are in the table
+    /// precisely where the plain word would be wrong for the first and right
+    /// for the second — and only then does the first word that names a family
+    /// decide, which is what lets a modifier nobody listed ("dark navy") still
+    /// land somewhere. A name with no family keeps its own text: folding an
+    /// unknown word into the nearest family would invent a match.
+    static func family(for name: String) -> String {
+        let name = normalised(name)
+        if let family = colourFamilies[name] { return family }
+
+        for word in name.split(separator: " ") {
+            if let family = colourFamilies[String(word)] { return family }
+        }
+
+        return name
+    }
+
+    /// Every family and the names it answers to, in English and in Italian.
+    ///
+    /// The answer key is English and the model answers in the language it was
+    /// asked in, so "sand" and "sabbia" have to be the same answer; the same
+    /// holds for a name the model paraphrases — "tan", "camel" and "cuoio" are
+    /// all leather brown, and scoring them apart measured vocabulary, not
+    /// accuracy. The order carries no meaning; the names within a family are
+    /// grouped to stay readable.
+    private static let colourFamilyNames: [(family: String, names: [String])] = [
+        ("white", ["white", "off-white", "ivory", "cream", "pearl", "bianco", "panna", "avorio"]),
+        ("black", ["black", "washed black", "charcoal", "nero", "antracite"]),
+        ("grey", ["grey", "gray", "grigio"]),
+        ("brown", ["brown", "dark brown", "tan", "camel", "tortoise", "marrone", "cammello", "cuoio"]),
+        ("beige", ["beige", "sand", "nude", "ecru", "sabbia"]),
+        ("red", ["red", "burgundy", "wine", "maroon", "rosso", "bordeaux", "vino"]),
+        ("orange", ["orange", "rust", "coral", "terracotta", "arancione", "ruggine", "corallo"]),
+        ("yellow", ["yellow", "mustard", "lemon", "giallo", "senape"]),
+        ("green", ["green", "olive", "khaki", "sage", "verde", "oliva"]),
+        (
+            "blue",
+            [
+                "blue", "navy", "indigo", "ice blue", "washed blue", "denim", "teal",
+                "blu", "azzurro", "indaco", "celeste",
+            ]
+        ),
+        ("purple", ["purple", "lilac", "violet", "lavender", "viola", "lilla"]),
+        ("pink", ["pink", "rose", "fuchsia", "rosa"]),
+        ("gold", ["gold", "golden", "oro", "dorato"]),
+        ("silver", ["silver", "argento", "metallico"]),
+        (
+            "multicolour",
+            ["multicolour", "multicolor", "fair isle", "patterned", "multicolore"]
+        ),
+    ]
+
+    /// Name → family, built once from the table above so a lookup is a single
+    /// hash instead of a walk over every name per colour per garment.
+    private static let colourFamilies: [String: String] = colourFamilyNames.reduce(into: [:]) {
+        table, entry in
+        for name in entry.names { table[name] = entry.family }
+    }
+
+    /// One name's own comparison text: lowercase, no doubled or leading or
+    /// trailing space, and nothing else changed.
+    private static func normalised(_ name: String) -> String {
+        name.lowercased()
+            .split(whereSeparator: \.isWhitespace)
+            .joined(separator: " ")
     }
 
     // MARK: - CSV
 
-    /// The run as a file: a header, one row per garment, then a summary block
-    /// of per-field accuracy.
+    /// The run as a file: a metadata block, a header, one row per garment, then
+    /// a summary block of per-field accuracy.
+    ///
+    /// The metadata block opens the file and is closed by a blank line, so a
+    /// reader can skip to the table and still see — above every row — which
+    /// build, device and question produced the numbers they are comparing.
     ///
     /// The header is built from `BenchmarkField.allCases` and so is every row,
     /// which is what keeps the two aligned — one field added to the enum widens
     /// both. Lines end in `\n`, and a value holding a comma, a quote or a line
     /// break is quoted the way RFC 4180 asks, with an inner quote doubled.
-    static func csv(_ report: BenchmarkReport) -> String {
-        var lines = [header]
+    static func csv(_ report: BenchmarkReport, metadata: BenchmarkMetadata) -> String {
+        var lines = ["metadata"]
+        lines.append(contentsOf: metadata.rows.map { line([$0.key, $0.value]) })
+        lines.append("")
+        lines.append(header)
 
         for row in report.rows {
             // `cells` are one per field in `allCases` order, so the row and the
@@ -363,7 +447,10 @@ enum ClassifierBenchmark {
         // in case or surrounding space is the harness's problem, not the
         // classifier's: it is normalised away rather than scored as a miss.
         if field == .colours {
-            return Set(tokens(in: truth)) == Set(tokens(in: predicted)) ? .match : .mismatch
+            // Every family the key names has to be covered, and extra names in
+            // the prediction cost nothing: a garment the model described with
+            // more words than the catalogue used is not a garment it got wrong.
+            return families(in: predicted).isSuperset(of: families(in: truth)) ? .match : .mismatch
         }
         return truth.lowercased() == predicted.lowercased() ? .match : .mismatch
     }
@@ -375,9 +462,11 @@ enum ClassifierBenchmark {
         case .season: .season
         case .bodyArea: .bodyArea
         case .role: .role
-        // The row's own colours cell asks the strict question; the looser
-        // reading is `coloursTokenRecall`, scored over names rather than rows.
-        case .colours: .coloursExactSet
+        // The row's own colours cell asks the garment-wide question — was every
+        // family covered — so its measure is the coverage one; the looser
+        // reading is `coloursFamilyRecall`, scored over families rather than
+        // garments.
+        case .colours: .coloursFamilyCoverage
         }
     }
 }
