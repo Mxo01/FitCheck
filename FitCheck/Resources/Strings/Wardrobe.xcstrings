@@ -433,12 +433,12 @@
         }
       }
     },
-    "No %@ yet" : {
+    "No garments in this category" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No %@ yet"
+            "value" : "No garments in this category"
           }
         },
         "it" : {

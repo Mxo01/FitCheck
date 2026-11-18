@@ -233,6 +233,14 @@ struct ClosetView: View {
     /// accessibility sizes too: at AX5 one category name is wider than the
     /// screen, and a wrapping row would stack six capsules into a wall above
     /// the closet. A scroll keeps the row one tap deep.
+    ///
+    /// Every chip is pinned to its own label's width. A chip left free to
+    /// accept the width it is offered is a chip whose text can be compressed,
+    /// and at the accessibility sizes that turned "Giacche e Giubbotti" into
+    /// "Giacche e Giub…" — the Italian names are longer than the English ones
+    /// the layout was drawn against. Fixed wide, a long label pushes the row
+    /// further into its scroll instead of being shortened; at the default size
+    /// a chip is already exactly its text plus padding, so nothing moves.
     private var filterChips: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
@@ -243,6 +251,7 @@ struct ClosetView: View {
                 // category that clears the others.
                 .accessibilityLabel(l("All garments", table: "Wardrobe"))
                 .accessibilityHint(l("Filters the closet", table: "Wardrobe"))
+                .fixedSize(horizontal: true, vertical: false)
 
                 ForEach(ClothingCategory.allCases) { category in
                     FilterChip(
@@ -252,6 +261,7 @@ struct ClosetView: View {
                         app.filter = category
                     }
                     .accessibilityHint(l("Filters the closet", table: "Wardrobe"))
+                    .fixedSize(horizontal: true, vertical: false)
                 }
             }
             .padding(.horizontal, 20)
@@ -352,7 +362,7 @@ struct ClosetView: View {
         VStack(spacing: 10) {
             CategoryGlyph(category: category, size: 54)
                 .frame(height: 72)
-            Text(l("No \(category.localizedLabel(l).lowercased(with: l.locale)) yet", table: "Wardrobe"))
+            Text(l("No garments in this category", table: "Wardrobe"))
                 .font(.system(size: emptyTitleSize, weight: .semibold))
                 .foregroundStyle(theme.foreground)
             Text(l("You have \(items.count) garments in other categories.", table: "Wardrobe"))
