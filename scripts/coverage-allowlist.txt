@@ -29,7 +29,7 @@ FitCheck/Features/Home/HomeView.swift	SwiftUI view body: only reachable from the
 FitCheck/Features/Home/OutfitResultView.swift	SwiftUI view body: only reachable from the UI tests, the collage is tested through OutfitCollage
 FitCheck/Features/Outfits/OutfitsView.swift	SwiftUI view body: only reachable from the UI tests, saving and deleting live in OutfitLibrary
 FitCheck/Features/Outfits/SavedLookSheet.swift	SwiftUI view body: only reachable from the UI tests, the pieces it lists come from Outfit.orderedItems
-FitCheck/Features/Recovery/StoreRecoveryView.swift	SwiftUI view body: only reachable from the UI tests, the decision it shows is StoreOpener's and is tested
+FitCheck/Features/Recovery/StoreRecoveryView.swift	SwiftUI view body: only reachable from the UI tests, which is why RecoveryUITests.testUnreadableStoreRecoversThroughStartOver drives it from the launch that makes the first store open fail; the decision it shows is StoreOpener's and is tested
 FitCheck/Features/Settings/SettingsView.swift	SwiftUI view body: only reachable from the UI tests, the export is tested by reading its zip back
 FitCheck/Features/Wardrobe/ClosetCells.swift	SwiftUI view body: only reachable from the UI tests, the cells render the query results
 FitCheck/Features/Wardrobe/ClosetView.swift	SwiftUI view body: only reachable from the UI tests, the selection rules live in AppState
