@@ -546,6 +546,111 @@ struct ClassifierPromptTests {
         #expect(difference.second.contains("in English"), "the differing line does not name English")
     }
 
+    // MARK: The naming rubric
+
+    /// One rule the prompt has to state, and the words that carry it.
+    ///
+    /// The rule is read as tokens rather than as a sentence: the paragraph may
+    /// be reworded as long as it still says what a name is built from, and a
+    /// rewording that keeps the rubric has to pass.
+    struct NamingRuleReading: Sendable, CustomStringConvertible {
+        let label: String
+        let tokens: [String]
+
+        var description: String { label }
+    }
+
+    /// The rubric a name has to follow: the parts it is built from, the cap on
+    /// the detail, the word count the benchmark scores, and the two things the
+    /// name may never carry.
+    private static let namingRules = [
+        NamingRuleReading(
+            label: "the parts a name is built from",
+            tokens: ["garment type", "colour", "material", "distinguishing detail"]
+        ),
+        NamingRuleReading(
+            label: "at most one distinguishing detail",
+            tokens: ["at most", "one distinguishing detail"]
+        ),
+        NamingRuleReading(
+            label: "two or three words",
+            tokens: ["two or three words"]
+        ),
+        NamingRuleReading(
+            label: "no brand",
+            tokens: ["no brand"]
+        ),
+        NamingRuleReading(
+            label: "no punctuation",
+            tokens: ["no punctuation"]
+        ),
+    ]
+
+    /// A name is a rule the model has to apply to a garment it has never seen,
+    /// so the rubric alone leaves it guessing what a name looks like. The
+    /// examples are read as their own words, never as the sentence around them.
+    @Test("The instructions state the naming rubric", arguments: Self.namingRules)
+    func instructionsStateTheNamingRubric(reading: NamingRuleReading) {
+        let testSubject = GarmentClassifier.self
+
+        let instructions = testSubject.instructions(language: "en")
+
+        for token in reading.tokens {
+            #expect(
+                instructions.localizedCaseInsensitiveContains(token),
+                "\(reading.label): the instructions never say \"\(token)\""
+            )
+        }
+    }
+
+    // MARK: The examples a name is copied from
+
+    /// One example the naming block carries, and the label its failure reads
+    /// under.
+    struct NameExampleReading: Sendable, CustomStringConvertible {
+        let label: String
+        let example: String
+
+        var description: String { label }
+    }
+
+    /// The four names that turn the rubric into something copyable: a material
+    /// before the type, a colour before the type, and a three-word name that
+    /// spends its one detail on the hardware.
+    private static let nameExamples = [
+        NameExampleReading(label: "a material before the type", example: "denim jacket"),
+        NameExampleReading(label: "a material before the type, and no other garment", example: "silk scarf"),
+        NameExampleReading(label: "a colour before the type", example: "black sunglasses"),
+        NameExampleReading(label: "three words, one of them a detail", example: "gold hoop earrings"),
+    ]
+
+    /// The heading the naming block opens with. Its examples are read from that
+    /// block alone: "silk scarf" also names a boundary in the vocabulary, so a
+    /// search over the whole prompt would pass with no example in the naming
+    /// block at all.
+    private static let namingTitle = "NAMING"
+
+    private static func namingBlock(in instructions: String) -> String? {
+        instructions
+            .components(separatedBy: "\n\n")
+            .first { $0.uppercased().hasPrefix(namingTitle) }
+    }
+
+    @Test("The naming block carries its examples as words", arguments: Self.nameExamples)
+    func instructionsCarryTheNamingExamples(reading: NameExampleReading) throws {
+        let testSubject = GarmentClassifier.self
+
+        let block = try #require(
+            Self.namingBlock(in: testSubject.instructions(language: "en")),
+            "the instructions no longer carry a \(Self.namingTitle) block"
+        )
+
+        #expect(
+            block.localizedCaseInsensitiveContains(reading.example),
+            "\(reading.label): the naming block never shows \"\(reading.example)\""
+        )
+    }
+
     // MARK: The vocabulary
 
     /// One enum whose values the guides pin, and the block its entries live in.

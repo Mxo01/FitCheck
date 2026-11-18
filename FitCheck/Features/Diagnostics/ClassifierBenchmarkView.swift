@@ -217,6 +217,7 @@ struct ClassifierBenchmarkView: View {
         case .coloursFamilyCoverage: l("Colours · families covered", table: "Diagnostics")
         case .coloursFamilyRecall: l("Colours · families matched", table: "Diagnostics")
         case .nameTokens: l("Name · words matched", table: "Diagnostics")
+        case .nameRubric: l("Name · follows the rubric", table: "Diagnostics")
         }
     }
 

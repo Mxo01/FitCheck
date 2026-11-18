@@ -276,8 +276,18 @@ struct GarmentClassifier {
         different months, and a trench and a parka are both outerwear that \
         answer different weather.
 
-        The name should read like a shop listing: the lead colour or material, \
-        then the garment. Two or three words. No punctuation, no brand names.
+        NAMING
+        Every name is built from three parts, at most: the garment type, a \
+        colour or a material, and one distinguishing detail — a fit, a knit, a \
+        piece of hardware, a print. Write it the way a shop writes it, the type \
+        word last and the colour or material in front of it: two or three words, \
+        never one and never four, with no brand, no punctuation, no size and no \
+        model number. Name the garment in the photograph, not the one it \
+        resembles:
+        • denim jacket, never "blue fleece";
+        • silk scarf, never "white coat";
+        • black sunglasses, never "black plastic";
+        • gold hoop earrings, never "gold heart".
         """
 
     /// Every value the four guides pin, one line each, with a one-line meaning:

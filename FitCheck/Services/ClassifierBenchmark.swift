@@ -118,8 +118,9 @@ struct BenchmarkRow: Equatable, Sendable {
 
 /// The measures a report scores. The five single fields first, then the two
 /// ways colours are judged: the garment as a whole, and each family it names,
-/// then the name, which is the one measure scored over words instead of
-/// whole answers.
+/// then the two readings of the name: the words it shares with the key, which
+/// is scored over words, and whether it follows the naming rubric, which is
+/// scored per garment.
 enum BenchmarkMeasure: String, CaseIterable, Sendable {
     case category
     case warmth
@@ -133,6 +134,10 @@ enum BenchmarkMeasure: String, CaseIterable, Sendable {
     /// Words of the answer key's name the prediction's name carried, over the
     /// words the key named.
     case nameTokens = "name_tokens"
+    /// Garments whose predicted name follows the naming rubric: two or three
+    /// words, a garment type, and a modifier that is neither a stopword nor a
+    /// second type.
+    case nameRubric = "name_rubric"
 }
 
 /// How often one measure was right.
@@ -259,6 +264,19 @@ enum ClassifierBenchmark {
             BenchmarkScore(measure: .nameTokens, correct: name.matched, total: name.expected)
         )
 
+        // Whether the name follows the rubric is a per-garment question, not a
+        // per-word one: a name is either the shape the prompt asked for or it is
+        // not. A row the model left unnamed is not evaluated — an unavailable
+        // model is a result, not a garment it named badly.
+        let rubric = rows.reduce(into: (matched: 0, evaluated: 0)) { total, row in
+            guard !row.predictedName.isEmpty else { return }
+            total.evaluated += 1
+            total.matched += conformsToNameRubric(row.predictedName) ? 1 : 0
+        }
+        scores.append(
+            BenchmarkScore(measure: .nameRubric, correct: rubric.matched, total: rubric.evaluated)
+        )
+
         return BenchmarkReport(
             rows: rows,
             scores: scores,
@@ -381,6 +399,61 @@ enum ClassifierBenchmark {
             .map(String.init)
             .filter { seen.insert($0).inserted }
     }
+
+    /// Does one predicted name read the way the prompt asks for it?
+    ///
+    /// Three things, all on the same words: two or three of them, at least one a
+    /// garment type, and at least one other a modifier — not a stopword, and not
+    /// a second type noun, because "coat jacket" names two garments and no
+    /// quality of either. Colours and materials need no table: anything that is
+    /// not a type and not a stopword is one.
+    ///
+    /// Pure, and deliberately here rather than in the runner: the rubric is the
+    /// thing the prompt work is measured against, so it is a rule the unit
+    /// target can argue rather than a decision the screen makes.
+    static func conformsToNameRubric(_ name: String) -> Bool {
+        let words = nameTokens(in: name)
+
+        guard rubricWordCount.contains(words.count),
+              words.contains(where: garmentTypeNouns.contains)
+        else { return false }
+
+        return words.contains { !garmentTypeNouns.contains($0) && !nameStopwords.contains($0) }
+    }
+
+    /// Two or three words: one names no type, and four is a description rather
+    /// than a name.
+    private static let rubricWordCount = 2...3
+
+    /// The words that name a garment type, and so anchor a conforming name.
+    ///
+    /// The answer key and the benchmark's run are both English, so the table is:
+    /// a type word is what a catalogue name ends on — coat, jacket, scarf,
+    /// sunglasses, earrings — never a colour or a material, which could describe
+    /// half a wardrobe. Hyphenated names arrive here as one word because
+    /// `nameTokens` drops the punctuation, which is why "t-shirt" is spelled
+    /// "tshirt".
+    ///
+    /// The plural of a type is its own entry: nothing stems these words, and the
+    /// answer key and a model both name a pair or a set by its plural — the key
+    /// itself says "Stacking Rings" — so a table that only held the singular
+    /// would score a correct name as a name with no type in it.
+    private static let garmentTypeNouns: Set<String> = [
+        "beanie", "belt", "belts", "blazer", "blouse", "boot", "boots", "brogue",
+        "brogues", "cap", "caps", "cardigan", "coat", "dress", "earring", "earrings",
+        "glasses", "glove", "gloves", "hat", "hoodie", "jacket", "jeans", "jumper",
+        "jumpsuit", "leggings", "loafer", "loafers", "necklace", "necklaces", "parka",
+        "polo", "pullover", "ring", "rings", "sandal", "sandals", "scarf", "scarves",
+        "shirt", "shoes", "shorts", "skirt", "sneaker", "sneakers", "sock", "socks",
+        "sunglasses", "sweater", "tee", "top", "trainers", "trench", "trousers",
+        "tshirt", "vest", "watch", "watches", "wrap",
+    ]
+
+    /// The joining words a name should not spend a word on: they add no
+    /// distinguishing quality, so they do not count as the rubric's modifier.
+    private static let nameStopwords: Set<String> = [
+        "a", "an", "and", "by", "for", "in", "of", "on", "or", "the", "to", "with",
+    ]
 
     // MARK: - CSV
 
