@@ -568,6 +568,16 @@ struct ClassifierPromptTests {
             rawValues: ClothingCategory.allCases.map(\.rawValue)
         ),
         VocabularyReading(
+            label: "warmth levels",
+            title: "warmth",
+            rawValues: Warmth.allCases.map(\.rawValue)
+        ),
+        VocabularyReading(
+            label: "seasons",
+            title: "season",
+            rawValues: Season.allCases.map(\.rawValue)
+        ),
+        VocabularyReading(
             label: "body areas",
             title: "bodyArea",
             rawValues: BodyArea.allCases.map(\.rawValue)
@@ -612,7 +622,11 @@ struct ClassifierPromptTests {
         let testSubject = GarmentClassifier.self
         let entries = Probe.lines(of: testSubject.vocabulary).filter { $0.hasPrefix(Self.entryPrefix) }
 
-        let pinned = ClothingCategory.allCases.count + BodyArea.allCases.count + GarmentRole.allCases.count
+        let pinned = ClothingCategory.allCases.count
+            + Warmth.allCases.count
+            + Season.allCases.count
+            + BodyArea.allCases.count
+            + GarmentRole.allCases.count
         #expect(
             entries.count == pinned,
             "the vocabulary has \(entries.count) entries for \(pinned) pinned values"

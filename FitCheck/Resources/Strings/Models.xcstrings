@@ -57,22 +57,6 @@
         }
       }
     },
-    "All season" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "All season"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Tutte le stagioni"
-          }
-        }
-      }
-    },
     "Autumn" : {
       "localizations" : {
         "en" : {

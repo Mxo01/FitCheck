@@ -198,12 +198,14 @@ enum ClosetImporter {
         for entry in entries {
             // A garment with nothing to call it, or with a category or warmth
             // this app has no case for, cannot be stored as one: it would come
-            // back as a fallback the wearer never chose.
+            // back as a fallback the wearer never chose. Warmth goes through
+            // `Warmth.read` so an archive exported while "All season" was a
+            // level still imports as Light instead of being dropped.
             guard
                 let name = entry.name?.trimmingCharacters(in: .whitespacesAndNewlines),
                 !name.isEmpty,
                 let category = entry.category.flatMap(ClothingCategory.init(rawValue:)),
-                let warmth = entry.warmth.flatMap(Warmth.init(rawValue:))
+                let warmth = Warmth.read(entry.warmth)
             else {
                 skippedInvalid += 1
                 continue

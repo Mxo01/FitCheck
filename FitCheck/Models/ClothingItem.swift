@@ -87,7 +87,7 @@ final class ClothingItem {
     }
 
     var warmth: Warmth {
-        get { Warmth(rawValue: warmthRaw) ?? .allSeason }
+        get { Warmth.read(warmthRaw) ?? .light }
         set { warmthRaw = newValue.rawValue }
     }
 
@@ -237,12 +237,16 @@ enum ClothingCategory: String, Codable, CaseIterable, Identifiable, Sendable, Lo
 
 /// How much insulation a garment provides.
 ///
+/// Four levels, and no "All season": that value answered a question about the
+/// year while sitting in the insulation scale, and it gave the model a way to
+/// skip judging warmth entirely. Stores and exports written while it existed
+/// still spell it, so `read(_:)` translates it rather than dropping it.
+///
 /// The labels are the whole point: they are what the stylist model reads to
 /// judge a garment against the day. Nothing here compares them numerically —
 /// deciding that "Warm" suits 8°C is the model's call, not a table's.
 enum Warmth: String, Codable, CaseIterable, Identifiable, Sendable, LocalizedLabel {
     case light = "Light"
-    case allSeason = "All season"
     case midLayer = "Mid layer"
     case warm = "Warm"
     case heavy = "Heavy"
@@ -250,12 +254,30 @@ enum Warmth: String, Codable, CaseIterable, Identifiable, Sendable, LocalizedLab
     var id: String { rawValue }
     var label: String { rawValue }
 
+    /// The fifth level the scale used to carry, before it shrank to the four a
+    /// garment can actually be read as. A closet exported then still spells it
+    /// this way, so it is read rather than rejected.
+    static let legacyAllSeason = "All season"
+
+    /// The level a stored raw value names, or `nil` for one this app has no
+    /// case for.
+    ///
+    /// The one rule both readers share: the model's getter falls back to
+    /// `light` on `nil`, while the importer counts a `nil` as an entry it
+    /// cannot store. A legacy "All season" is the least insulated level, so it
+    /// reads as `light` instead of disappearing — the wearer chose a value the
+    /// next export should not lose.
+    static func read(_ rawValue: String?) -> Warmth? {
+        guard let rawValue else { return nil }
+        if rawValue == legacyAllSeason { return .light }
+        return Warmth(rawValue: rawValue)
+    }
+
     /// The warmth as the interface writes it. `label` stays English: this is
     /// the word the stylist model judges a garment by.
     func localizedLabel(_ l: Localization) -> String {
         switch self {
         case .light: l("Light", table: "Models")
-        case .allSeason: l("All season", table: "Models")
         case .midLayer: l("Mid layer", table: "Models")
         case .warm: l("Warm", table: "Models")
         case .heavy: l("Heavy", table: "Models")

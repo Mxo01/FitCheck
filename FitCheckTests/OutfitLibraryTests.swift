@@ -29,7 +29,7 @@ struct OutfitLibraryTests {
     }
 
     private func garment(_ name: String, _ category: ClothingCategory) -> ClothingItem {
-        ClothingItem(name: name, category: category, warmth: .allSeason)
+        ClothingItem(name: name, category: category, warmth: .light)
     }
 
     /// Inserts the garments and saves, the order the closet works in: by the
