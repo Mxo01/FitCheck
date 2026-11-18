@@ -45,7 +45,13 @@ struct BenchmarkTruth: Equatable, Sendable {
 }
 
 /// What the classifier answered for the same garment.
+///
+/// `name` is the model's own free text — "wool coat", "navy wool coat" — so it
+/// is scored word by word rather than as one label. The answer key's name is not
+/// here: it is the row's own `name`, because it names the garment as well as
+/// scoring it.
 struct BenchmarkPrediction: Equatable, Sendable {
+    var name: String
     var category: String
     var warmth: String
     var season: String?
@@ -101,13 +107,19 @@ struct BenchmarkCell: Equatable, Sendable {
 /// `BenchmarkField`, in `BenchmarkField.allCases` order.
 struct BenchmarkRow: Equatable, Sendable {
     let asset: String
+    /// The answer key's name.
     let name: String
+    /// The classifier's own name, or empty when it gave none. Never dropped from
+    /// the file: a row that named nothing is a reading of the run, not a gap.
+    let predictedName: String
     let note: String
     let cells: [BenchmarkCell]
 }
 
 /// The measures a report scores. The five single fields first, then the two
-/// ways colours are judged: the garment as a whole, and each family it names.
+/// ways colours are judged: the garment as a whole, and each family it names,
+/// then the name, which is the one measure scored over words instead of
+/// whole answers.
 enum BenchmarkMeasure: String, CaseIterable, Sendable {
     case category
     case warmth
@@ -118,14 +130,17 @@ enum BenchmarkMeasure: String, CaseIterable, Sendable {
     case coloursFamilyCoverage = "colours_family_coverage"
     /// Colour families the prediction named, over the ones the key named.
     case coloursFamilyRecall = "colours_family_recall"
+    /// Words of the answer key's name the prediction's name carried, over the
+    /// words the key named.
+    case nameTokens = "name_tokens"
 }
 
 /// How often one measure was right.
 ///
 /// One shape covers both kinds of measure because both are a count of answers
 /// and a count of hits: a field scores garments, token recall scores colour
-/// names. `total` is zero for an empty run, so `accuracy` answers zero rather
-/// than dividing by it.
+/// names and the words of a name. `total` is zero for an empty run, so
+/// `accuracy` answers zero rather than dividing by it.
 struct BenchmarkScore: Equatable, Sendable {
     let measure: BenchmarkMeasure
     let correct: Int
@@ -179,12 +194,18 @@ enum ClassifierBenchmark {
             )
         }
 
-        return BenchmarkRow(asset: entry.asset, name: entry.name, note: entry.note, cells: cells)
+        return BenchmarkRow(
+            asset: entry.asset,
+            name: entry.name,
+            predictedName: entry.prediction.flatMap { trimmed($0.name) } ?? "",
+            note: entry.note,
+            cells: cells
+        )
     }
 
     // MARK: The run
 
-    /// Rolls per-garment rows up into per-field accuracy.
+    /// Rolls per-garment rows up into per-measure accuracy.
     ///
     /// A cell counts towards its field only when both sides answered: the
     /// percentage is over the garments that could be judged, so a run on a
@@ -218,6 +239,24 @@ enum ClassifierBenchmark {
         }
         scores.append(
             BenchmarkScore(measure: .coloursFamilyRecall, correct: recall.matched, total: recall.expected)
+        )
+
+        // The name is scored on its words rather than as one label: the key says
+        // "wool coat" and the model may answer "navy wool coat", and neither
+        // wording is a different garment. A row where either side named nothing
+        // is left out, so the measure's total is the words that could be judged
+        // — an unanswered garment costs it no accuracy, the same rule the
+        // fields follow.
+        let name = rows.reduce(into: (matched: 0, expected: 0)) { total, row in
+            let expected = nameTokens(in: row.name)
+            let predicted = Set(nameTokens(in: row.predictedName))
+            guard !expected.isEmpty, !predicted.isEmpty else { return }
+
+            total.matched += expected.filter(predicted.contains).count
+            total.expected += expected.count
+        }
+        scores.append(
+            BenchmarkScore(measure: .nameTokens, correct: name.matched, total: name.expected)
         )
 
         return BenchmarkReport(
@@ -322,10 +361,31 @@ enum ClassifierBenchmark {
             .joined(separator: " ")
     }
 
+    // MARK: - Names
+
+    /// A garment name as the words that identify it: lowercased, punctuation
+    /// dropped, split on whitespace, each word once.
+    ///
+    /// A name is free text on both sides, so a difference in case or a comma the
+    /// model added is not a different garment. Punctuation is dropped rather
+    /// than treated as a separator, so "T-shirt" stays one word — scoring it as
+    /// two would measure how the answer was typed, not what it said. Duplicates
+    /// go for the same reason: a word repeated cannot buy back a word missed.
+    static func nameTokens(in name: String) -> [String] {
+        var seen = Set<String>()
+
+        return name
+            .lowercased()
+            .filter { $0.isLetter || $0.isNumber || $0.isWhitespace }
+            .split(whereSeparator: \.isWhitespace)
+            .map(String.init)
+            .filter { seen.insert($0).inserted }
+    }
+
     // MARK: - CSV
 
     /// The run as a file: a metadata block, a header, one row per garment, then
-    /// a summary block of per-field accuracy.
+    /// a summary block of per-measure accuracy.
     ///
     /// The metadata block opens the file and is closed by a blank line, so a
     /// reader can skip to the table and still see — above every row — which
@@ -343,8 +403,11 @@ enum ClassifierBenchmark {
 
         for row in report.rows {
             // `cells` are one per field in `allCases` order, so the row and the
-            // header cannot drift apart without this loop changing too.
-            let values = [row.asset, row.name, row.note] + row.cells.flatMap {
+            // header cannot drift apart without this loop changing too. The two
+            // names lead: the key's own, then the model's, empty when it named
+            // nothing — a column that vanished would read as a column the run
+            // never produced.
+            let values = [row.asset, row.name, row.predictedName, row.note] + row.cells.flatMap {
                 [$0.truth, $0.predicted, $0.match.rawValue]
             }
             lines.append(line(values))
@@ -373,7 +436,7 @@ enum ClassifierBenchmark {
     }
 
     private static var header: String {
-        let stems = ["asset", "name", "note"] + BenchmarkField.allCases.flatMap {
+        let stems = ["asset", "name", "name_predicted", "note"] + BenchmarkField.allCases.flatMap {
             ["\($0.rawValue)_truth", "\($0.rawValue)_predicted", "\($0.rawValue)_match"]
         }
         return line(stems)

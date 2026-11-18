@@ -13,6 +13,9 @@ import Testing
 enum Baseline {
     static let asset = "coat.png"
     static let name = "Wool Coat"
+    /// The classifier's own wording for the same garment — deliberately longer
+    /// than the key's, so a row that carried the key's name twice would not pass.
+    static let predictedName = "Navy Wool Coat"
     static let unavailableNote = "Apple Intelligence is not available"
 
     static let category = "tops"
@@ -32,6 +35,7 @@ enum Baseline {
     )
 
     static let prediction = BenchmarkPrediction(
+        name: predictedName,
         category: category,
         warmth: warmth,
         season: season,
@@ -83,6 +87,13 @@ private extension BenchmarkPrediction {
         }
         return changed
     }
+
+    /// The same answer with the model's own name replaced.
+    func named(_ name: String) -> BenchmarkPrediction {
+        var changed = self
+        changed.name = name
+        return changed
+    }
 }
 
 // MARK: - Fixtures
@@ -122,6 +133,35 @@ struct MissingSide: Sendable, CustomStringConvertible {
     let name: String
     let entry: BenchmarkEntry
     let countsAsUnavailable: Bool
+
+    var description: String { name }
+}
+
+/// One classifier answer and the name its row should carry.
+struct PredictedNameCase: Sendable, CustomStringConvertible {
+    let name: String
+    let prediction: BenchmarkPrediction?
+    let expected: String
+
+    var description: String { name }
+}
+
+/// One garment name and the words it should be read as.
+struct NameTokenCase: Sendable, CustomStringConvertible {
+    let name: String
+    let text: String
+    let tokens: [String]
+
+    var description: String { name }
+}
+
+/// One pair of garment names and how many of the key's words the answer carried.
+struct NameScoreCase: Sendable, CustomStringConvertible {
+    let name: String
+    let truthName: String
+    let predictedName: String
+    let matched: Int
+    let expected: Int
 
     var description: String { name }
 }
@@ -332,7 +372,7 @@ enum ReportFixture {
             asset: "clean.png",
             name: "Clean Coat",
             truth: Baseline.truth,
-            prediction: Baseline.prediction
+            prediction: Baseline.prediction.named("Clean Coat")
         ),
         BenchmarkEntry(
             asset: "missed.png",
@@ -341,6 +381,7 @@ enum ReportFixture {
             prediction: Baseline.prediction
                 .replacing(.category, with: "outerwear")
                 .replacing(.colours, with: "sand")
+                .named("Tee")
         ),
         BenchmarkEntry(
             asset: "unanswered.png",
@@ -359,6 +400,10 @@ enum ReportFixture {
         MeasureExpectation(measure: .role, correct: 2, total: 2),
         MeasureExpectation(measure: .coloursFamilyCoverage, correct: 1, total: 2),
         MeasureExpectation(measure: .coloursFamilyRecall, correct: 3, total: 4),
+        // "Clean Coat" came back under its own name, "Missed Tee" answered as
+        // "Tee" carried one of its two words, and the garment nobody answered is
+        // left out of the words that could be judged.
+        MeasureExpectation(measure: .nameTokens, correct: 3, total: 4),
     ]
 }
 
@@ -621,6 +666,7 @@ struct ClassifierBenchmarkTests {
 
         #expect(row.asset == Baseline.asset)
         #expect(row.name == Baseline.name)
+        #expect(row.predictedName == Baseline.predictedName)
         #expect(row.note.isEmpty)
         #expect(row.cells.map(\.field) == BenchmarkField.allCases)
         #expect(row.cells.allSatisfy { $0.match == .match })
@@ -846,6 +892,204 @@ struct ClassifierBenchmarkTests {
         #expect(score.total == fixture.expected, "\(fixture)")
     }
 
+    // MARK: - Names
+
+    private static let predictedNameCases: [PredictedNameCase] = [
+        PredictedNameCase(
+            name: "The row carries the model's own words",
+            prediction: Baseline.prediction,
+            expected: Baseline.predictedName
+        ),
+        PredictedNameCase(
+            name: "Surrounding space is trimmed away",
+            prediction: Baseline.prediction.named("  Navy Wool Coat  "),
+            expected: Baseline.predictedName
+        ),
+        PredictedNameCase(
+            name: "An empty name is written empty",
+            prediction: Baseline.prediction.named(""),
+            expected: ""
+        ),
+        PredictedNameCase(
+            name: "A whitespace-only name is no name",
+            prediction: Baseline.prediction.named("   "),
+            expected: ""
+        ),
+        PredictedNameCase(
+            name: "A garment the classifier never answered has no name",
+            prediction: nil,
+            expected: ""
+        ),
+    ]
+
+    /// The key's name names the garment and the model's name is what gets scored,
+    /// so the row keeps both: the second one empty when the run said nothing,
+    /// never a borrowed copy of the key's.
+    @Test("A row carries the model's name beside the key's, empty when it named nothing",
+          arguments: predictedNameCases)
+    func aRowCarriesBothNames(fixture: PredictedNameCase) {
+        let testSubject = ClassifierBenchmark.self
+        let entry = BenchmarkEntry(
+            asset: Baseline.asset,
+            name: Baseline.name,
+            truth: Baseline.truth,
+            prediction: fixture.prediction
+        )
+
+        let row = testSubject.row(for: entry)
+
+        #expect(row.name == Baseline.name, "\(fixture): the key's own name is the row's name")
+        #expect(row.predictedName == fixture.expected, "\(fixture)")
+    }
+
+    /// Every word of a name as it is scored: one case, no punctuation and no
+    /// repeat, so a difference in how a name was typed is never a different
+    /// garment.
+    private static let nameTokenCases: [NameTokenCase] = [
+        NameTokenCase(name: "A name is split into its words", text: "Wool Coat", tokens: ["wool", "coat"]),
+        NameTokenCase(name: "Case is normalised away", text: "WOOL Coat", tokens: ["wool", "coat"]),
+        NameTokenCase(
+            name: "Surrounding and doubled space is dropped",
+            text: "  Wool   Coat  ",
+            tokens: ["wool", "coat"]
+        ),
+        NameTokenCase(
+            name: "Punctuation is dropped, not split on",
+            text: "Wool, Coat!",
+            tokens: ["wool", "coat"]
+        ),
+        NameTokenCase(name: "A hyphen joins its word", text: "T-shirt", tokens: ["tshirt"]),
+        NameTokenCase(name: "A repeated word is kept once", text: "Wool wool WOOL", tokens: ["wool"]),
+        NameTokenCase(name: "Digits are part of a word", text: "501 Jeans", tokens: ["501", "jeans"]),
+        NameTokenCase(name: "Letters outside ASCII are kept", text: "Caffè Nero", tokens: ["caffè", "nero"]),
+        NameTokenCase(name: "No name is no word", text: "", tokens: []),
+        NameTokenCase(name: "Punctuation and space alone are no word", text: " , . ", tokens: []),
+    ]
+
+    @Test("A name is read as its unique lowercased words", arguments: nameTokenCases)
+    func namesReadAsWords(fixture: NameTokenCase) {
+        let testSubject = ClassifierBenchmark.self
+
+        #expect(testSubject.nameTokens(in: fixture.text) == fixture.tokens, "\(fixture)")
+    }
+
+    /// A name is free text on both sides, so it is scored on the key's words the
+    /// answer carried — summed over the rows where both sides named something,
+    /// because a word count is the one measure counted over words.
+    private static let nameScoreCases: [NameScoreCase] = [
+        NameScoreCase(
+            name: "The same name in the same order matches every word",
+            truthName: "Wool Coat",
+            predictedName: "Wool Coat",
+            matched: 2,
+            expected: 2
+        ),
+        NameScoreCase(
+            name: "The same words in another order are the same name",
+            truthName: "Wool Coat",
+            predictedName: "Coat Wool",
+            matched: 2,
+            expected: 2
+        ),
+        NameScoreCase(
+            name: "A word the key did not use costs nothing",
+            truthName: "Wool Coat",
+            predictedName: "Navy Wool Coat",
+            matched: 2,
+            expected: 2
+        ),
+        NameScoreCase(
+            name: "One word of two is half the name",
+            truthName: "Wool Coat",
+            predictedName: "Wool",
+            matched: 1,
+            expected: 2
+        ),
+        NameScoreCase(
+            name: "Case is not a different word",
+            truthName: "Wool Coat",
+            predictedName: "WOOL COAT",
+            matched: 2,
+            expected: 2
+        ),
+        NameScoreCase(
+            name: "Punctuation is not a different word",
+            truthName: "Wool Coat",
+            predictedName: "Wool, Coat!",
+            matched: 2,
+            expected: 2
+        ),
+        NameScoreCase(
+            name: "A hyphenated word is one word",
+            truthName: "T-Shirt",
+            predictedName: "T-shirt",
+            matched: 1,
+            expected: 1
+        ),
+        NameScoreCase(
+            name: "A repeated word cannot buy back a miss",
+            truthName: "Wool Coat",
+            predictedName: "wool wool wool",
+            matched: 1,
+            expected: 2
+        ),
+        NameScoreCase(
+            name: "A word the key repeats is one word",
+            truthName: "Wool Wool",
+            predictedName: "wool",
+            matched: 1,
+            expected: 1
+        ),
+        NameScoreCase(
+            name: "Two names with no word in common share nothing",
+            truthName: "Wool Coat",
+            predictedName: "Leather Boots",
+            matched: 0,
+            expected: 2
+        ),
+        NameScoreCase(
+            name: "A garment the classifier left unnamed is left out",
+            truthName: "Wool Coat",
+            predictedName: "",
+            matched: 0,
+            expected: 0
+        ),
+        NameScoreCase(
+            name: "A garment the key left unnamed is left out",
+            truthName: "",
+            predictedName: "Wool Coat",
+            matched: 0,
+            expected: 0
+        ),
+        NameScoreCase(
+            name: "Two unnamed garments are left out",
+            truthName: "",
+            predictedName: "",
+            matched: 0,
+            expected: 0
+        ),
+    ]
+
+    @Test("The name is scored on the words of the key the answer carried",
+          arguments: nameScoreCases)
+    func theNameIsScoredOnTheWordsItShares(fixture: NameScoreCase) throws {
+        let testSubject = ClassifierBenchmark.self
+        let entry = BenchmarkEntry(
+            asset: Baseline.asset,
+            name: fixture.truthName,
+            truth: Baseline.truth,
+            prediction: Baseline.prediction.named(fixture.predictedName)
+        )
+
+        let score = try #require(
+            testSubject.report(for: [entry]).score(.nameTokens),
+            "\(fixture): the report scored no name"
+        )
+
+        #expect(score.correct == fixture.matched, "\(fixture)")
+        #expect(score.total == fixture.expected, "\(fixture)")
+    }
+
     // MARK: - The run
 
     /// Every measure is over the garments that could be judged, which is why a
@@ -979,6 +1223,19 @@ struct ClassifierBenchmarkTests {
         )
     }
 
+    /// The four columns that name a row, ahead of one truth/predicted/match
+    /// triple per field.
+    private static let tableNames = ["asset", "name", "name_predicted", "note"]
+
+    /// The table's header as the file must write it: the two garment names, then
+    /// a truth/predicted/match triple per field, so a column added on one side of
+    /// the comparison cannot go missing on the other.
+    private static let tableHeader = "asset,name,name_predicted,note,category_truth,"
+        + "category_predicted,category_match,warmth_truth,warmth_predicted,warmth_match,"
+        + "season_truth,season_predicted,season_match,body_area_truth,body_area_predicted,"
+        + "body_area_match,role_truth,role_predicted,role_match,colours_truth,"
+        + "colours_predicted,colours_match"
+
     /// The whole file for one clean garment, read as a person reads it: the
     /// metadata block, a blank line, the header, the row, then the summary.
     @Test("The CSV opens with the metadata block, then the table, then the summary")
@@ -998,8 +1255,8 @@ struct ClassifierBenchmarkTests {
         answer_language,en
         input_mode,single_image
 
-        asset,name,note,category_truth,category_predicted,category_match,warmth_truth,warmth_predicted,warmth_match,season_truth,season_predicted,season_match,body_area_truth,body_area_predicted,body_area_match,role_truth,role_predicted,role_match,colours_truth,colours_predicted,colours_match
-        coat.png,Wool Coat,,tops,tops,match,light,light,match,all_season,all_season,match,upper_body,upper_body,match,top,top,match,"sand, rust","sand, rust",match
+        \(Self.tableHeader)
+        coat.png,Wool Coat,Navy Wool Coat,,tops,tops,match,light,light,match,all_season,all_season,match,upper_body,upper_body,match,top,top,match,"sand, rust","sand, rust",match
 
         summary
         garments,1
@@ -1012,10 +1269,76 @@ struct ClassifierBenchmarkTests {
         role,100.0%,1,1
         colours_family_coverage,100.0%,1,1
         colours_family_recall,100.0%,2,2
+        name_tokens,100.0%,2,2
 
         """
 
         #expect(csv == expected)
+    }
+
+    /// The header and the row are built from the same two names and the same
+    /// field list, so the model's name has to sit in its own column beside the
+    /// key's rather than replace it or disappear.
+    @Test("The header puts the model's name beside the key's and the row fills both")
+    func headerAndRowCarryTheSameColumns() throws {
+        let testSubject = ClassifierBenchmark.self
+        // One colour, so no cell in the row needs quoting and the columns can be
+        // read back by splitting on the separator alone.
+        let entry = BenchmarkEntry(
+            asset: Baseline.asset,
+            name: Baseline.name,
+            truth: Baseline.truth.replacing(.colours, with: "sand"),
+            prediction: Baseline.prediction.replacing(.colours, with: "sand")
+        )
+
+        let csv = testSubject.csv(testSubject.report(for: [entry]), metadata: MetadataFixture.metadata)
+        let lines = csv.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        let headerIndex = try #require(
+            lines.firstIndex(of: Self.tableHeader),
+            "the file has no table header"
+        )
+        let columns = lines[headerIndex].split(separator: ",").map(String.init)
+        let values = lines[headerIndex + 1]
+            .split(separator: ",", omittingEmptySubsequences: false)
+            .map(String.init)
+
+        #expect(columns.prefix(Self.tableNames.count).elementsEqual(Self.tableNames))
+        #expect(columns[Self.tableNames.count] == "category_truth", "the names lead the fields")
+        #expect(columns.count == Self.tableNames.count + 3 * BenchmarkField.allCases.count)
+        #expect(values.count == columns.count, "the row and the header must line up")
+        #expect(values[0] == Baseline.asset)
+        #expect(values[1] == Baseline.name)
+        #expect(values[2] == Baseline.predictedName)
+        #expect(values[3].isEmpty)
+    }
+
+    /// A column that vanished for an unanswered garment would read as a column
+    /// the run never produced, so the name is written empty instead.
+    @Test("A run with no answer writes an empty predicted name")
+    func anUnansweredRunWritesAnEmptyPredictedName() throws {
+        let testSubject = ClassifierBenchmark.self
+        let entry = BenchmarkEntry(
+            asset: Baseline.asset,
+            name: Baseline.name,
+            truth: Baseline.truth.replacing(.colours, with: "sand"),
+            prediction: nil,
+            note: Baseline.unavailableNote
+        )
+
+        let csv = testSubject.csv(testSubject.report(for: [entry]), metadata: MetadataFixture.metadata)
+        let lines = csv.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        let headerIndex = try #require(
+            lines.firstIndex(of: Self.tableHeader),
+            "the file has no table header"
+        )
+        let columns = lines[headerIndex].split(separator: ",").map(String.init)
+        let values = lines[headerIndex + 1]
+            .split(separator: ",", omittingEmptySubsequences: false)
+            .map(String.init)
+
+        #expect(values.count == columns.count, "the name's column is kept, not dropped")
+        #expect(values[2].isEmpty, "an unanswered garment named nothing")
+        #expect(values[3] == Baseline.unavailableNote)
     }
 
     /// A metadata value is quoted by the same rule as a garment's, so a device
@@ -1057,12 +1380,7 @@ struct ClassifierBenchmarkTests {
         let lines = csv.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
 
         #expect(lines.first == "metadata")
-        #expect(
-            lines.contains("asset,name,note,category_truth,category_predicted,category_match,"
-                + "warmth_truth,warmth_predicted,warmth_match,season_truth,season_predicted,"
-                + "season_match,body_area_truth,body_area_predicted,body_area_match,role_truth,"
-                + "role_predicted,role_match,colours_truth,colours_predicted,colours_match")
-        )
+        #expect(lines.contains(Self.tableHeader))
         #expect(lines.contains("summary"))
         #expect(lines.contains("garments,0"))
         #expect(lines.contains("unavailable,0"))
@@ -1073,6 +1391,25 @@ struct ClassifierBenchmarkTests {
                 "\(measure.rawValue): an unjudged measure must read as no answer"
             )
         }
+    }
+
+    /// The name is the one measure counted in words rather than garments, and it
+    /// is written last, after the fields and the two readings of colours, with
+    /// the same four columns as every other measure.
+    @Test("The summary lists the name score as words matched, last")
+    func summaryListsTheNameScore() {
+        let testSubject = ClassifierBenchmark.self
+        let report = testSubject.report(for: ReportFixture.entries)
+        let expectedLine = "name_tokens,75.0%,3,4"
+
+        let csv = testSubject.csv(report, metadata: MetadataFixture.metadata)
+        let lines = csv.split(separator: "\n", omittingEmptySubsequences: false)
+            .map(String.init)
+            .filter { !$0.isEmpty }
+
+        #expect(BenchmarkMeasure.allCases.last == .nameTokens)
+        #expect(lines.contains("field,accuracy,correct,evaluated"))
+        #expect(lines.last == expectedLine, "the name is the summary's last measure")
     }
 
     /// The decimal point belongs to the file alone: a locale that writes a comma
@@ -1096,6 +1433,7 @@ struct ClassifierBenchmarkTests {
         #expect(csv.contains("category,66.7%,2,3"))
         #expect(csv.contains("warmth,100.0%,3,3"))
         #expect(csv.contains("colours_family_recall,100.0%,6,6"))
+        #expect(csv.contains("name_tokens,66.7%,4,6"))
     }
 
     private static let quotingCases: [QuotingCase] = [
