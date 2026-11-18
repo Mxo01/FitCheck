@@ -44,7 +44,7 @@ struct GarmentDescription {
     var category: String
 
     @Guide(
-        description: "How much insulation it provides — a linen shirt is Light, a jumper over a shirt is Mid layer, a wool coat is Warm, a down parka is Heavy",
+        description: "How much insulation it provides — a linen shirt, a silk scarf or a belt is Light, an unlined jacket is Mid layer, a knit jumper or a wool scarf is Warm, a down parka is Heavy",
         .anyOf(Warmth.allCases.map(\.rawValue))
     )
     var warmth: String
@@ -262,6 +262,15 @@ struct GarmentClassifier {
 
         \(vocabulary)
 
+        Where two answers both fit, these are the boundaries. Warmth is the \
+        insulation the garment itself provides, not the layer it forms over a \
+        shirt. Season follows what it is made of and how heavy it is: sunglasses \
+        and a cap are Summer, a light jacket is Spring, an unlined denim, leather \
+        or field jacket is Autumn, and jeans, trousers, belts and sneakers are \
+        Year-round. Body area is where the garment sits — a scarf and a necklace \
+        are Neck, a ring or a bracelet is Hands, earrings are Head — and Whole \
+        body is only a one-piece garment covering the torso and the legs.
+
         Judge each answer from the garment in front of you rather than from its \
         kind: a linen shirt and an oxford shirt are both tops that belong in \
         different months, and a trench and a parka are both outerwear that \
@@ -274,7 +283,10 @@ struct GarmentClassifier {
     /// Every value the four guides pin, one line each, with a one-line meaning:
     /// a model told that "Belts" exists is still guessing what this app means by
     /// "Waist", and a guess about a stored value is a wrong answer the review
-    /// screen has to undo.
+    /// screen has to undo. Each meaning also names the neighbour it is confused
+    /// with and a generic example of each, because the confusions are not random:
+    /// a silk scarf read as outerwear, an unlined jacket read as Warm, metal
+    /// jewellery read as Summer.
     ///
     /// Built from `allCases` and an exhaustive `definition(of:)` per enum, so a
     /// new category cannot arrive in the schema without arriving here. The role
@@ -295,49 +307,49 @@ struct GarmentClassifier {
 
     private static func definition(of category: ClothingCategory) -> String {
         switch category {
-        case .outerwear: "a coat, jacket or similar worn as the outside layer"
+        case .outerwear: "a coat, jacket or similar worn as the outside layer, over everything else"
         case .tops: "a shirt, blouse, jumper or T-shirt worn on the upper body"
         case .bottoms: "trousers, jeans, a skirt or shorts, worn on the lower body"
-        case .shoes: "footwear worn outdoors"
-        case .hats: "headwear"
-        case .scarves: "a scarf or wrap worn at the neck"
+        case .shoes: "footwear worn outdoors — sneakers, trainers, boots or brogues"
+        case .hats: "headwear — a cap, a beanie or a bucket hat"
+        case .scarves: "a scarf or wrap worn at the neck; it stays this when it is silk, large or worn draped over the shoulders as a wrap, and never becomes Outerwear"
         case .glasses: "spectacles or sunglasses"
-        case .jewellery: "a ring, necklace, earring or bracelet"
+        case .jewellery: "a ring, necklace, earring or bracelet, worn for decoration"
         case .belts: "a belt worn at the waist over the bottoms"
-        case .socks: "hosiery worn on the feet inside shoes"
+        case .socks: "hosiery worn on the feet inside shoes — thin socks as much as thick knit or wool ones"
         }
     }
 
     private static func definition(of warmth: Warmth) -> String {
         switch warmth {
-        case .light: "the lightest level — a linen shirt or a T-shirt"
-        case .midLayer: "worn over a shirt — a jumper over a shirt"
-        case .warm: "a warm piece — a wool coat or a thick knit"
-        case .heavy: "the heaviest level — a down parka or a padded coat"
+        case .light: "the lightest level, cloth with no insulation of its own — a linen shirt or T-shirt, a silk scarf, a belt or a blazer; these are Light, never Mid layer"
+        case .midLayer: "one layer of cloth worn over a shirt with no insulation of its own — a hoodie, or an unlined denim, leather or field jacket; an unlined jacket is Mid layer, never Warm"
+        case .warm: "a knitted or woollen piece that holds heat — a knit jumper, a wool scarf or wool socks"
+        case .heavy: "the heaviest level, padded or down-filled — a down parka or a padded coat"
         }
     }
 
     private static func definition(of season: Season) -> String {
         switch season {
-        case .spring: "mild weather — a light jacket"
-        case .summer: "hot weather — linen or shorts"
-        case .autumn: "cool weather — a woollen jumper or a trench"
-        case .winter: "cold weather — a parka or boots"
-        case .yearRound: "worn in any season — jeans, sneakers, belts or socks"
+        case .spring: "mild weather, the shoulder months — a light jacket is Spring; jeans, trousers, belts and sneakers are not, they are Year-round"
+        case .summer: "hot weather — linen, shorts, a short-sleeved top, sunglasses, a cap or a silk scarf"
+        case .autumn: "cool weather — an unlined denim, leather or field jacket, a knit beanie, a woollen jumper, a thick knit or wool sock are Autumn, while a parka, boots and a blanket scarf are Winter"
+        case .winter: "cold weather — a parka, boots or a blanket scarf"
+        case .yearRound: "worn in any season — jeans, trousers, belts, sneakers and thin socks are Year-round; sunglasses and a cap are Summer"
         }
     }
 
     private static func definition(of area: BodyArea) -> String {
         switch area {
-        case .head: "the head"
+        case .head: "the head — a hat or a pair of earrings"
         case .eyes: "the eyes — glasses and sunglasses"
-        case .neck: "the neck"
-        case .upperBody: "the torso, shoulders and arms"
-        case .waist: "the waist, over the bottoms"
-        case .lowerBody: "the hips and legs"
-        case .hands: "the hands"
-        case .feet: "the feet"
-        case .wholeBody: "a one-piece garment covering the torso and the legs together"
+        case .neck: "the neck — a scarf, a wrap or a necklace is Neck, never Upper body and never Whole body"
+        case .upperBody: "the torso, shoulders and arms — a shirt, jumper or jacket; a scarf or a necklace sits higher, at the Neck"
+        case .waist: "the waist, over the bottoms — a belt"
+        case .lowerBody: "the hips and legs — trousers, jeans, a skirt or shorts"
+        case .hands: "the hands — a ring or a bracelet"
+        case .feet: "the feet — shoes and socks"
+        case .wholeBody: "only a one-piece garment covering the torso and the legs together, like a dress or a jumpsuit; nothing worn at the neck or on the hands is Whole body"
         }
     }
 
