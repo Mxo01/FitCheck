@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import UIKit
 
 /// Composes the tabs and every overlay: the add flow, the detail and weather
 /// sheets, the confirm dialog and the toast.
@@ -12,7 +13,7 @@ import SwiftData
 struct RootView: View {
     /// The one production wiring point: the live generator. Every other
     /// `AppState` is a test's, built with a stub generator.
-    @State private var app = AppState(generator: LiveOutfitGenerator())
+    @State private var app = AppState(generator: RootView.generatorForThisRun())
     @State private var settings = UserSettings(defaults: .forCurrentRun)
     @State private var weather = WeatherService()
     @Environment(\.scenePhase) private var scenePhase
@@ -85,6 +86,47 @@ struct RootView: View {
         var minutes: Int
         var languageCode: String
     }
+
+    // MARK: - The generator for this launch
+
+    /// The build's answer, with a delay in front of it when a UI test asks for
+    /// one.
+    ///
+    /// The loading screen is a real state that lasts about a frame: the model
+    /// answers, or reports itself unavailable, faster than a query can reach the
+    /// view tree. `-holdGeneration` puts a wait before the request so the screen
+    /// can be inspected and captured; the answer is still the model's. The flag
+    /// is read once, at launch, like every other argument the tests pass.
+    private static func generatorForThisRun() -> any OutfitGenerating {
+        let live = LiveOutfitGenerator()
+        guard ProcessInfo.processInfo.arguments.contains(heldGenerationFlag) else { return live }
+        return HeldGenerator(live: live, hold: heldGenerationHold)
+    }
+
+    private static let heldGenerationFlag = "-holdGeneration"
+    /// Long enough for a query, a scroll to the end of the card and two
+    /// screenshots — the AX5 card is taller than the screen, so reading it out
+    /// takes longer than the wait did at the default size. Nothing waits it out:
+    /// the test ends the run itself.
+    private static let heldGenerationHold = Duration.seconds(15)
+}
+
+/// The live generator behind a wait, for the one test that needs the loading
+/// screen to stay put. Nothing is faked: the request goes to the model, it just
+/// starts later. A cancellation during the wait — the wearer leaving the state —
+/// drops the run, which `AppState` discards anyway.
+private struct HeldGenerator: OutfitGenerating {
+    let live: any OutfitGenerating
+    let hold: Duration
+
+    func generate(_ request: OutfitGenerator.Request) async -> GenerationOutcome {
+        do {
+            try await Task.sleep(for: hold)
+        } catch {
+            return .unavailable(.modelNotReady)
+        }
+        return await live.generate(request)
+    }
 }
 
 /// Everything below the appearance decision, themed from the resolved scheme.
@@ -98,6 +140,10 @@ private struct AppContent: View {
     /// Sheet heights measured from their own content.
     @State private var weatherSheetHeight: CGFloat = 320
     @State private var detailSheetHeight: CGFloat = 430
+
+    /// The air between the status bar and a toast. Not scaled: it is the gap
+    /// under the clock, not a dimension of the toast's own text.
+    private static let toastTopGap: CGFloat = 8
 
     private var theme: Theme { Theme(colorScheme: scheme) }
 
@@ -140,6 +186,10 @@ private struct AppContent: View {
         }
         .tabBarMinimizeBehavior(.onScrollDown)
         .tint(theme.accent)
+        // Back to the empty composer by tapping the tab that is already
+        // selected — the way back now that no screen carries a New Fit Check
+        // button. Invisible, and it changes nothing else about the bar.
+        .background { TabBarRetapReader { retapHomeTab() } }
         .overlay(alignment: .bottom) {
             if app.isSelecting, app.tab == .closet {
                 SelectionToolbar()
@@ -161,12 +211,20 @@ private struct AppContent: View {
         }
         .overlay(alignment: .top) {
             if let toast = app.toast {
-                // Pinned to the top edge and never framed: the toast is a
+                // The tab's content runs under the status bar, and so does this
+                // overlay: pinned to the top edge the toast started at y=0, its
+                // words behind the clock. The reader's inset is what keeps it
+                // below the status bar, and the gap is what makes it float
+                // rather than dock. Its height is never framed: the toast is a
                 // single row whose text wraps and whose own glyph, badge and
                 // type scale, so at AX5 it grows downward into the screen
                 // instead of squeezing its title out of a fixed box.
-                ToastView(message: toast)
-                    .padding(.horizontal, 20)
+                GeometryReader { proxy in
+                    ToastView(message: toast)
+                        .padding(.horizontal, 20)
+                        .padding(.top, Self.toastTopGap)
+                        .frame(maxWidth: .infinity, alignment: .top)
+                }
             }
         }
         // The add flow hosts its own while it is up.
@@ -227,6 +285,17 @@ private struct AppContent: View {
             .environment(\.symbolVariants, app.tab == tab ? .fill : .none)
     }
 
+    /// Back to the empty composer when the wearer taps the Fit Check tab that is
+    /// already selected.
+    ///
+    /// Everything else is the tab bar's own business: a tap on another tab, or
+    /// on the selected one while the composer is already up, changes nothing
+    /// beyond the selection the bar makes by itself.
+    private func retapHomeTab() {
+        guard app.tab == .home, app.homeState != .composer else { return }
+        app.reset()
+    }
+
     private func confirmDelete(_ item: ClothingItem) {
         // Read the context *now* and capture the value. `@Environment` is only
         // valid while the view graph is evaluating this view; a closure that
@@ -261,6 +330,241 @@ extension View {
     /// them.
     func tabBackground(_ theme: Theme) -> some View {
         background(theme.background.ignoresSafeArea())
+    }
+}
+
+// MARK: - Tab re-tap
+
+/// Runs `onRetap` when the wearer taps the tab bar item that is already
+/// selected.
+///
+/// The bar stays the system's: nothing is replaced, no `UITabBarController`
+/// delegate is taken over, and every touch still reaches it — the recogniser is
+/// attached to the window with `cancelsTouchesInView` off, so it can only watch.
+///
+/// Two things make that observation possible at all on iOS 26, and both are
+/// load-bearing:
+///
+/// - **Simultaneous recognition.** The floating bar claims each tap for its own
+///   gesture (`UIKitResponderGestureRecognizer`, and a continuous-selection
+///   gesture that follows a drag). A plain window recogniser is never handed
+///   those touches: it receives no `touchesBegan` at all, so it cannot even fail
+///   its way to reading the tap. The delegate below grants simultaneous
+///   recognition, which is what turns the recogniser from dead weight into a
+///   watcher that changes nothing about the bar.
+/// - **Resolution at gesture time.** The bar does not exist when the anchor
+///   lands in its window — `TabView` installs it a beat later — so nothing about
+///   it can be captured up front. The item is resolved from the live hierarchy
+///   when the tap ends, across every window of the scene, by hit-testing and
+///   walking up to the control inside the bar. The visible item under the finger
+///   reports `isSelected`, and that is the whole question.
+///
+/// It stands aside while VoiceOver or Switch Control runs. Under those a
+/// one-finger tap is how someone moves focus, not how they activate an item, and
+/// a look must not vanish while the screen is being read; those readers reach a
+/// new look through the ask bar.
+private struct TabBarRetapReader: UIViewRepresentable {
+    let onRetap: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(onRetap: onRetap) }
+
+    func makeUIView(context: Context) -> UIView {
+        let anchor = AnchorView()
+        anchor.onWindow = { [weak coordinator = context.coordinator] window in
+            coordinator?.attach(to: window)
+        }
+        return anchor
+    }
+
+    func updateUIView(_ uiView: UIView, context: Context) {
+        context.coordinator.onRetap = onRetap
+    }
+
+    static func dismantleUIView(_ uiView: UIView, coordinator: Coordinator) {
+        coordinator.detach()
+    }
+
+    /// An invisible view whose only job is to notice the window it lands in.
+    /// It takes no touches of its own — the recogniser lives on the window.
+    private final class AnchorView: UIView {
+        var onWindow: ((UIWindow) -> Void)?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if let window { onWindow?(window) }
+        }
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var onRetap: () -> Void
+        private weak var window: UIWindow?
+        private var tap: UITapGestureRecognizer?
+
+        /// Whether the item under the finger was *already* the selected one when
+        /// the touch came down. It cannot be read at the end of the tap: the bar
+        /// selects the item it was handed on touch-up, so by then every tap on
+        /// the bar reports a selected item — including the one that switched tab
+        /// a moment earlier, which is a switch and not a re-tap.
+        private var touchedItemWasSelected = false
+
+        init(onRetap: @escaping () -> Void) {
+            self.onRetap = onRetap
+        }
+
+        /// One recogniser per window, moved when SwiftUI hands the view to
+        /// another one rather than stacked on top of the previous.
+        func attach(to window: UIWindow) {
+            guard self.window !== window else { return }
+            detach()
+
+            let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
+            // The bar keeps the touch and does its own selecting; this only reads,
+            // and it must not hold the bar's own touch-up back either.
+            tap.cancelsTouchesInView = false
+            tap.delaysTouchesEnded = false
+            tap.delegate = self
+            window.addGestureRecognizer(tap)
+            self.tap = tap
+            self.window = window
+        }
+
+        func detach() {
+            if let tap { tap.view?.removeGestureRecognizer(tap) }
+            tap = nil
+            window = nil
+            touchedItemWasSelected = false
+        }
+
+        /// Without this the bar's own gesture keeps the touch to itself and this
+        /// recogniser never begins — see the note on the type.
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+        ) -> Bool {
+            true
+        }
+
+        /// Only a touch that lands on the bar is worth tracking. Everything else
+        /// on screen — the composer, a card, the toolbar — never starts this
+        /// recogniser, which is also what keeps it clear of the bar's drag.
+        func gestureRecognizer(
+            _ gestureRecognizer: UIGestureRecognizer,
+            shouldReceive touch: UITouch
+        ) -> Bool {
+            guard let item = touch.view?.enclosingTabBarItem else {
+                touchedItemWasSelected = false
+                return false
+            }
+            touchedItemWasSelected = item.isSelected
+            return true
+        }
+
+        @objc private func handleTap(_ tap: UITapGestureRecognizer) {
+            let wasSelected = touchedItemWasSelected
+            touchedItemWasSelected = false
+
+            guard tap.state == .ended,
+                  wasSelected,
+                  !UIAccessibility.isVoiceOverRunning,
+                  !UIAccessibility.isSwitchControlRunning,
+                  let window = tap.view as? UIWindow,
+                  Self.tappedSelectedItem(at: tap.location(in: window), in: window)
+            else { return }
+
+            onRetap()
+        }
+
+        /// Whether the finger came down on the tab bar item that is already
+        /// selected.
+        ///
+        /// The window the touch landed in answers first; the rest of the scene
+        /// follows, because the floating bar is the system's view to place and a
+        /// version that hosts it somewhere else must still answer.
+        private static func tappedSelectedItem(at point: CGPoint, in window: UIWindow) -> Bool {
+            var candidates = [window]
+            for other in window.windowScene?.windows ?? [] where other !== window {
+                candidates.append(other)
+            }
+
+            for candidate in candidates {
+                guard !candidate.isHidden, candidate.alpha > 0 else { continue }
+                let inWindow = candidate.convert(point, from: window)
+                guard candidate.bounds.contains(inWindow) else { continue }
+                guard let bar = firstTabBar(in: candidate) else { continue }
+
+                let inBar = bar.convert(inWindow, from: candidate)
+                guard bar.bounds.contains(inBar) else { continue }
+
+                // The hit view is the item itself when the finger lands on it:
+                // the lens draws on top but lets the touch through, so this is
+                // both the shortest path and the most precise one.
+                if let item = bar.hitTest(inBar, with: nil)?.enclosingTabBarItem {
+                    return item.isSelected
+                }
+
+                return selectedItem(in: bar, at: inBar)
+            }
+
+            return false
+        }
+
+        /// Fallback for a touch whose hit view is decorative (a glass layer over
+        /// the item) rather than the control: the innermost item rect under the
+        /// point answers.
+        private static func selectedItem(in bar: UITabBar, at point: CGPoint) -> Bool {
+            let under = itemControls(in: bar).filter {
+                $0.convert($0.bounds, to: bar).contains(point)
+            }
+            // Smallest wins: the bar draws a second, smaller copy of the selected
+            // item under the Liquid Glass lens, sitting inside the item's own
+            // rect, and it is the copy the finger actually sees.
+            return under
+                .min { $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height }?
+                .isSelected ?? false
+        }
+
+        private static func firstTabBar(in view: UIView) -> UITabBar? {
+            if let bar = view as? UITabBar { return bar }
+            for subview in view.subviews {
+                if let bar = firstTabBar(in: subview) { return bar }
+            }
+            return nil
+        }
+
+        /// The item views the bar builds: each one is a control that reports
+        /// whether it is the selected item.
+        private static func itemControls(in view: UIView) -> [UIControl] {
+            view.subviews.flatMap { subview -> [UIControl] in
+                let itself = (subview as? UIControl).map { [$0] } ?? []
+                return itself + itemControls(in: subview)
+            }
+        }
+    }
+}
+
+private extension UIView {
+    /// The tab bar this view sits in, if it sits in one at all.
+    var enclosingTabBar: UITabBar? {
+        var view: UIView? = self
+        while let current = view {
+            if let bar = current as? UITabBar { return bar }
+            view = current.superview
+        }
+        return nil
+    }
+
+    /// The tab bar item control this view belongs to: the nearest control below
+    /// the bar. `nil` for a decorative layer with no control above it, which is
+    /// what sends the resolution to the rect fallback.
+    var enclosingTabBarItem: UIControl? {
+        guard let bar = enclosingTabBar else { return nil }
+        var view: UIView? = self
+        while let current = view, current !== bar {
+            if let control = current as? UIControl { return control }
+            view = current.superview
+        }
+        return nil
     }
 }
 

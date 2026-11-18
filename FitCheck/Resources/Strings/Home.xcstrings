@@ -73,18 +73,18 @@
         }
       }
     },
-    "Add a garment to get started" : {
+    "Add a garment to create a look." : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Add a garment to get started"
+            "value" : "Add a garment to create a look."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aggiungi un capo per cominciare"
+            "value" : "Aggiungine qualcuno per creare un look."
           }
         }
       }
@@ -165,22 +165,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Mare"
-          }
-        }
-      }
-    },
-    "Clears this look and starts a new one" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Clears this look and starts a new one"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Azzera questo look e ricomincia"
           }
         }
       }
@@ -313,18 +297,18 @@
         }
       }
     },
-    "New Fit Check" : {
+    "No clothes yet" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "New Fit Check"
+            "value" : "No clothes yet"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Nuovo Fit Check"
+            "value" : "Non hai capi"
           }
         }
       }
@@ -373,22 +357,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Niente da salvare"
-          }
-        }
-      }
-    },
-    "Nothing to show yet" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Nothing to show yet"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Niente da mostrare"
           }
         }
       }

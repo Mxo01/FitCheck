@@ -61,11 +61,6 @@ struct OutfitResultView: View {
                         : l("Remove from saved outfits", table: "Home")
                 )
             }
-
-            // Under its own row rather than inside it: a third control between
-            // Skip and the heart would squeeze both, and this one starts over
-            // instead of continuing the look the row is about.
-            NewFitCheckButton()
         }
     }
 
@@ -236,8 +231,12 @@ struct NoMatchView: View {
                 AccentButton(title: l("Add a garment", table: "Home"), systemImage: "plus") {
                     app.addFlow = .camera
                 }
-                GlassButton(title: l("Show a partial look", table: "Home"), action: showPartial)
-                NewFitCheckButton()
+                // Only when the model handed back something to wear: with an
+                // empty closet there is no partial look, and an offer to show
+                // one would be a button that can only apologise.
+                if !app.partialOutfit.isEmpty {
+                    GlassButton(title: l("Show a partial look", table: "Home"), action: showPartial)
+                }
             }
         }
     }
@@ -246,21 +245,9 @@ struct NoMatchView: View {
     /// this costs no second request — and asking again would just spend a few
     /// seconds arriving at the same answer.
     private func showPartial() {
-        let picks = app.partialOutfit
-
-        guard !picks.isEmpty else {
-            app.showToast(
-                .info,
-                l("Nothing to show yet", table: "Home"),
-                l("Add a garment to get started", table: "Home")
-            )
-            return
-        }
-
-        // The model's message already says what the look lacks, so it goes
-        // along with the garments unchanged.
+        // The button only exists while there is something to show.
         withAnimation(.snappy) {
-            app.currentOutfit = picks
+            app.currentOutfit = app.partialOutfit
             app.homeState = .outfit
         }
     }
@@ -330,14 +317,14 @@ struct AIUnavailableView: View {
             Spacer(minLength: 16)
 
             // An ineligible device will never succeed, so it gets no button
-            // that promises otherwise — only a way back to the closet. The new
-            // check sits above it: leaving the tab is the more drastic of the
-            // two ways out, so it goes last.
+            // that promises otherwise — only a way back to the closet. Starting
+            // over is the Fit Check tab's own: tapping the tab that is already
+            // selected returns the composer from here like it does from every
+            // other state.
             VStack(spacing: 10) {
                 if reason.isRetryable {
                     AccentButton(title: l("Try again", table: "Home"), systemImage: "arrow.clockwise", action: onRetry)
                 }
-                NewFitCheckButton()
                 GlassButton(title: l("Open your closet", table: "Home")) {
                     app.reset()
                     app.tab = .closet
@@ -367,37 +354,5 @@ private struct ModelLanguageNotice: View {
                 .foregroundStyle(theme.foregroundTertiary)
                 .fixedSize(horizontal: false, vertical: true)
         }
-    }
-}
-
-// MARK: - New Fit Check
-
-/// The way back to an empty composer, drawn in every state that has replaced
-/// it: the loading card, the look, and the two dead ends.
-///
-/// One component rather than four buttons, because the four screens are making
-/// the same promise — the same words, the same hint, the same clearing of the
-/// request — and four copies would drift apart one state at a time.
-struct NewFitCheckButton: View {
-    @Environment(AppState.self) private var app
-    @Environment(\.localization) private var l
-
-    var body: some View {
-        GlassButton(title: l("New Fit Check", table: "Home")) {
-            // Clears the ask, the look, what the model said about itself and
-            // any save mark, which is exactly what the empty composer needs.
-            app.reset()
-        }
-        // Spelled out rather than left to the drawn words: the label is what
-        // VoiceOver announces, and it must not change when the button is
-        // reused under a different layout.
-        .accessibilityLabel(l("New Fit Check", table: "Home"))
-        // "New Fit Check" alone leaves open what happens to the look on screen.
-        // The hint answers it without lengthening the button at the
-        // accessibility sizes.
-        .accessibilityHint(l("Clears this look and starts a new one", table: "Home"))
-        // The label swings between English and Italian with the interface, so
-        // tests find this by a name of its own — same reason as `weatherPill`.
-        .accessibilityIdentifier("newFitCheck")
     }
 }

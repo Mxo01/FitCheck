@@ -1,12 +1,15 @@
 import SwiftUI
 
 /// The loading state: an Apple Intelligence card listing what the model is
-/// reading, plus the action buttons dimmed underneath so the layout doesn't
-/// jump when the result lands.
+/// reading, and nothing else.
 ///
 /// The rows are the real inputs, not progress. The model picks the whole look
 /// in one answer, so there are no steps to tick off — the old checklist ticked
 /// itself off on a timer, which was progress the app made up.
+///
+/// There used to be a ghosted Skip-and-heart pair under the card, holding the
+/// geometry of the real buttons so the result would not shift the layout when
+/// it landed. They read as broken controls, so the card stands alone.
 struct GeneratingView: View {
     let garmentCount: Int
 
@@ -15,76 +18,41 @@ struct GeneratingView: View {
     @Environment(\.theme) private var theme
     @Environment(\.localization) private var l
 
-    /// The headline and the ghosted action label are the same 17pt semibold,
-    /// body's own size at the default setting.
+    /// The headline is 17pt semibold, body's own size at the default setting.
     @ScaledMetric(relativeTo: .body) private var labelSize: CGFloat = 17
-    /// The ghost pair has to hold the geometry of the real pair it stands in
-    /// for, so it takes the same scaled control height those buttons do.
-    @ScaledControlHeight private var controlHeight
 
     var body: some View {
-        VStack(spacing: 16) {
-            VStack(spacing: 22) {
-                VStack(spacing: 8) {
-                    ProgressView()
-                        .tint(Color(hex: 0x8B7BE8))
-                    Text(l("Apple Intelligence is styling…", table: "Home"))
-                        .font(.system(size: labelSize, weight: .semibold))
-                        .foregroundStyle(theme.foreground)
-                        .multilineTextAlignment(.center)
-                }
-
-                VStack(spacing: 9) {
-                    InputRow(symbol: "text.bubble", label: l("Request", table: "Home"), value: request)
-                    InputRow(
-                        symbol: "clock",
-                        label: l("When", table: "Home"),
-                        value: Date.now.formatted(.dateTime.weekday(.wide).hour().minute().locale(l.locale))
-                    )
-                    InputRow(symbol: weather.effectiveSnapshot.symbolName, label: l("Weather", table: "Home"), value: conditions)
-                    InputRow(symbol: "hanger", label: l("Closet", table: "Home"), value: garmentCountLabel)
-                }
-            }
-            .padding(.horizontal, 26)
-            .frame(maxWidth: .infinity)
-            // A floor rather than a height: 286pt is where the four rows rest
-            // at the default setting, and at the accessibility sizes they need
-            // more room than that. The constant must not scale — a card that
-            // grew by the type multiplier would reserve twice the room its own
-            // rows ask for — so the content takes over past it.
-            .frame(minHeight: 286)
-            .background(theme.card, in: .rect(cornerRadius: 26.5))
-            .modifier(AIGlowModifier(cornerRadius: 28))
-
-            // Ghosted actions — present, inert. Their only job is to hold the
-            // exact geometry of the real ones, so the layout doesn't jump when
-            // the result lands: same height token, same radius, and a circle
-            // where the favourite button goes.
-            HStack(spacing: 10) {
-                Text(l("Skip", table: "Home"))
+        VStack(spacing: 22) {
+            VStack(spacing: 8) {
+                ProgressView()
+                    .tint(Color(hex: 0x8B7BE8))
+                Text(l("Apple Intelligence is styling…", table: "Home"))
                     .font(.system(size: labelSize, weight: .semibold))
-                    .foregroundStyle(theme.accentForeground)
-                    .frame(maxWidth: .infinity)
-                    .frame(minHeight: controlHeight)
-                    .background(theme.accent, in: .rect(cornerRadius: Theme.Radius.button))
-
-                Color.clear
-                    .frame(width: controlHeight, height: controlHeight)
-                    .glassEffect(.regular, in: .circle)
+                    .foregroundStyle(theme.foreground)
+                    .multilineTextAlignment(.center)
             }
-            .opacity(0.35)
-            .allowsHitTesting(false)
-            // Inert, so it is not a control: left in the tree, VoiceOver offers
-            // "Skip" and an unlabelled button that do nothing.
-            .accessibilityHidden(true)
 
-            // Live while the ghosts above stay inert: the look being written is
-            // already worth abandoning, and waiting for it to land just to undo
-            // it would be a second screen for one decision. It sits outside the
-            // ghost pair's stack so the pair keeps the geometry of the real
-            // buttons it stands in for.
-            NewFitCheckButton()
+            VStack(spacing: 9) {
+                InputRow(symbol: "text.bubble", label: l("Request", table: "Home"), value: request)
+                InputRow(
+                    symbol: "clock",
+                    label: l("When", table: "Home"),
+                    value: Date.now.formatted(.dateTime.weekday(.wide).hour().minute().locale(l.locale))
+                )
+                InputRow(symbol: weather.effectiveSnapshot.symbolName, label: l("Weather", table: "Home"), value: conditions)
+                InputRow(symbol: "hanger", label: l("Closet", table: "Home"), value: garmentCountLabel)
+            }
         }
+        .padding(.horizontal, 26)
+        .frame(maxWidth: .infinity)
+        // A floor rather than a height: 286pt is where the four rows rest
+        // at the default setting, and at the accessibility sizes they need
+        // more room than that. The constant must not scale — a card that
+        // grew by the type multiplier would reserve twice the room its own
+        // rows ask for — so the content takes over past it.
+        .frame(minHeight: 286)
+        .background(theme.card, in: .rect(cornerRadius: 26.5))
+        .modifier(AIGlowModifier(cornerRadius: 28))
     }
 
     private var request: String {
