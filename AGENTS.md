@@ -19,16 +19,19 @@ open the PR, merge it once the branch is green. A branch is finished only when
 the build and the unit tests pass, so run them before pushing:
 
 ```bash
-git switch -c feat/outfit-generator
+git switch -c feat/31-new-fit-check
 # ... work ...
 xcodebuild -project FitCheck.xcodeproj -scheme FitCheck \
   -destination 'platform=iOS Simulator,name=iPhone 17 Pro' test -only-testing:FitCheckTests
-git commit -m "feat(outfit): let the model skip a worn item"
-git push -u origin feat/outfit-generator && gh pr create
+git commit -m "feat(home): let a generated look return to the composer"
+git push -u origin feat/31-new-fit-check && gh pr create
 ```
 
-**Every piece of work lives on its own branch**, named `feat/<name>`,
-`fix/<name>`, or `chore/<name>`. Never work directly on `main`.
+The PR body carries `Closes #<n>`; the merge closes the issue.
+
+**Every piece of work lives on its own branch**, named `<type>/<n>-<slug>` —
+`feat`, `fix`, `chore`, `refactor` or `docs`, the issue number, and a short
+kebab-case slug. One issue per branch. Never work directly on `main`.
 
 CI test jobs run only on pull requests into `main`: a push to a branch or to
 `main` starts no test run. Run the full unit suite locally before every push —
