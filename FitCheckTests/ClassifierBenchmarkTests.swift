@@ -135,7 +135,38 @@ struct TokenCase: Sendable, CustomStringConvertible {
     var description: String { name }
 }
 
-/// One pair of colour answers and how many of the expected names were recalled.
+/// One colour family as the catalogue groups it: the canonical name the measure
+/// scores, and the English and Italian words that have to resolve to it.
+struct ColourFamily: Sendable, CustomStringConvertible {
+    let family: String
+    let english: [String]
+    let italian: [String]
+
+    var names: [String] { english + italian }
+
+    var description: String { family }
+}
+
+/// One catalogue name and the family it has to resolve to.
+struct ColourNameCase: Sendable, CustomStringConvertible {
+    let name: String
+    let family: String
+
+    var description: String { "\(name) → \(family)" }
+}
+
+/// One colour name the table has to resolve through its lookup order rather than
+/// by finding the whole name in it.
+struct LookupCase: Sendable, CustomStringConvertible {
+    let name: String
+    let colour: String
+    let family: String
+
+    var description: String { name }
+}
+
+/// One pair of colour answers and how many of the expected families were
+/// recalled.
 struct RecallCase: Sendable, CustomStringConvertible {
     let name: String
     let truthColours: String
@@ -162,6 +193,135 @@ struct QuotingCase: Sendable, CustomStringConvertible {
     let escaped: String
 
     var description: String { name }
+}
+
+/// One metadata source value, and what the block should write for it.
+struct MetadataValueCase: Sendable, CustomStringConvertible {
+    let name: String
+    let raw: String?
+    let expected: String
+
+    var description: String { name }
+}
+
+/// The catalogue the benchmark scores colours against, in the file's own
+/// spelling: each family once, with the English names the answer key uses and
+/// the Italian ones the model may answer with.
+enum ColourCatalogue {
+    static let families: [ColourFamily] = [
+        ColourFamily(
+            family: "white",
+            english: ["white", "off-white", "ivory", "cream", "pearl"],
+            italian: ["bianco", "panna", "avorio"]
+        ),
+        ColourFamily(
+            family: "black",
+            english: ["black", "washed black", "charcoal"],
+            italian: ["nero", "antracite"]
+        ),
+        ColourFamily(family: "grey", english: ["grey", "gray"], italian: ["grigio"]),
+        ColourFamily(
+            family: "brown",
+            english: ["brown", "dark brown", "tan", "camel", "tortoise"],
+            italian: ["marrone", "cammello", "cuoio"]
+        ),
+        ColourFamily(
+            family: "beige",
+            english: ["beige", "sand", "nude", "ecru"],
+            italian: ["sabbia"]
+        ),
+        ColourFamily(
+            family: "red",
+            english: ["red", "burgundy", "wine", "maroon"],
+            italian: ["rosso", "bordeaux", "vino"]
+        ),
+        ColourFamily(
+            family: "orange",
+            english: ["orange", "rust", "coral", "terracotta"],
+            italian: ["arancione", "ruggine", "corallo"]
+        ),
+        ColourFamily(
+            family: "yellow",
+            english: ["yellow", "mustard", "lemon"],
+            italian: ["giallo", "senape"]
+        ),
+        ColourFamily(
+            family: "green",
+            english: ["green", "olive", "khaki", "sage"],
+            italian: ["verde", "oliva"]
+        ),
+        ColourFamily(
+            family: "blue",
+            english: ["blue", "navy", "indigo", "ice blue", "washed blue", "denim", "teal"],
+            italian: ["blu", "azzurro", "indaco", "celeste"]
+        ),
+        ColourFamily(
+            family: "purple",
+            english: ["purple", "lilac", "violet", "lavender"],
+            italian: ["viola", "lilla"]
+        ),
+        ColourFamily(family: "pink", english: ["pink", "rose", "fuchsia"], italian: ["rosa"]),
+        ColourFamily(family: "gold", english: ["gold", "golden"], italian: ["oro", "dorato"]),
+        ColourFamily(family: "silver", english: ["silver"], italian: ["argento", "metallico"]),
+        ColourFamily(
+            family: "multicolour",
+            english: ["multicolour", "multicolor", "fair isle", "patterned"],
+            italian: ["multicolore"]
+        ),
+    ]
+
+    /// One case per name, so a failure names the exact word that resolved wrong.
+    static let names: [ColourNameCase] = families.flatMap { family in
+        family.names.map { ColourNameCase(name: $0, family: family.family) }
+    }
+}
+
+/// The provenance block a fixture writes, and the two shapes the runner can
+/// hand it: a stamped build and one whose stamps were missing.
+enum MetadataFixture {
+    static let commit = "d6c4039"
+    static let buildTimestamp = "2026-11-18T09:12:44Z"
+    static let iosVersion = "26.0"
+    static let deviceModel = "iPhone 17 Pro"
+    static let answerLanguage = "en"
+    static let inputMode: BenchmarkInputMode = .singleImage
+
+    /// The hardware identifier a device actually reports, which carries the
+    /// comma the file has to quote.
+    static let commaDeviceModel = "iPhone17,1"
+
+    static let metadata = BenchmarkMetadata(
+        commit: commit,
+        buildTimestamp: buildTimestamp,
+        iosVersion: iosVersion,
+        deviceModel: deviceModel,
+        modelAvailability: .available,
+        answerLanguage: answerLanguage,
+        inputMode: inputMode
+    )
+
+    static let commaMetadata = BenchmarkMetadata(
+        commit: commit,
+        buildTimestamp: buildTimestamp,
+        iosVersion: iosVersion,
+        deviceModel: commaDeviceModel,
+        modelAvailability: .available,
+        answerLanguage: answerLanguage,
+        inputMode: inputMode
+    )
+
+    /// What the runner builds when the build was never stamped and the model
+    /// answered nothing: every missing value went through `value`, so the block
+    /// reads `unknown` instead of an empty cell.
+    static let unstamped = BenchmarkMetadata(
+        commit: BenchmarkMetadata.value(nil),
+        buildTimestamp: BenchmarkMetadata.value("   "),
+        iosVersion: iosVersion,
+        deviceModel: deviceModel,
+        modelAvailability: .failed,
+        answerLanguage: answerLanguage,
+        inputMode: inputMode
+    )
 }
 
 /// The run the report fixtures score: one clean garment, one with two misses,
@@ -197,17 +357,17 @@ enum ReportFixture {
         MeasureExpectation(measure: .season, correct: 2, total: 2),
         MeasureExpectation(measure: .bodyArea, correct: 2, total: 2),
         MeasureExpectation(measure: .role, correct: 2, total: 2),
-        MeasureExpectation(measure: .coloursExactSet, correct: 1, total: 2),
-        MeasureExpectation(measure: .coloursTokenRecall, correct: 3, total: 4),
+        MeasureExpectation(measure: .coloursFamilyCoverage, correct: 1, total: 2),
+        MeasureExpectation(measure: .coloursFamilyRecall, correct: 3, total: 4),
     ]
 }
 
 // MARK: - The suite
 
 /// What the benchmark promises before a model is involved: two answers compared
-/// field by field, a run rolled up into per-field accuracy over the garments
-/// that could be judged, and the whole thing written as a CSV a person can read
-/// beside the baseline.
+/// field by field, colours compared by family across two languages, a run rolled
+/// up into per-field accuracy over the garments that could be judged, and the
+/// whole thing written as a CSV that says which build produced it.
 @Suite("Classifier benchmark")
 struct ClassifierBenchmarkTests {
 
@@ -323,13 +483,58 @@ struct ClassifierBenchmarkTests {
             shownPrediction: "rust, sand"
         ),
         FieldCase(
-            name: "A colours answer missing a name is a miss",
+            name: "A colour named in another language is the same family",
+            field: .colours,
+            truth: FieldText.truth(.colours, "sand, rust"),
+            prediction: FieldText.prediction(.colours, "sabbia, ruggine"),
+            expected: .match,
+            shownTruth: "sand, rust",
+            shownPrediction: "sabbia, ruggine"
+        ),
+        FieldCase(
+            name: "A compound name the key paraphrases is the same family",
+            field: .colours,
+            truth: FieldText.truth(.colours, "navy"),
+            prediction: FieldText.prediction(.colours, "blue"),
+            expected: .match,
+            shownTruth: "navy",
+            shownPrediction: "blue"
+        ),
+        FieldCase(
+            name: "An extra family in the answer is not a miss",
+            field: .colours,
+            truth: Baseline.truth,
+            prediction: FieldText.prediction(.colours, "sabbia, ruggine, olive"),
+            expected: .match,
+            shownTruth: Baseline.shown(.colours),
+            shownPrediction: "sabbia, ruggine, olive"
+        ),
+        FieldCase(
+            name: "A family the answer misses is a miss",
             field: .colours,
             truth: Baseline.truth,
             prediction: FieldText.prediction(.colours, "sand"),
             expected: .mismatch,
             shownTruth: Baseline.shown(.colours),
             shownPrediction: "sand"
+        ),
+        FieldCase(
+            name: "Two names outside the table still have to be the same name",
+            field: .colours,
+            truth: FieldText.truth(.colours, "Chartreuse"),
+            prediction: FieldText.prediction(.colours, " chartreuse "),
+            expected: .match,
+            shownTruth: "chartreuse",
+            shownPrediction: "chartreuse"
+        ),
+        FieldCase(
+            name: "A name outside the table misses a different one",
+            field: .colours,
+            truth: FieldText.truth(.colours, "chartreuse"),
+            prediction: FieldText.prediction(.colours, "houndstooth"),
+            expected: .mismatch,
+            shownTruth: "chartreuse",
+            shownPrediction: "houndstooth"
         ),
         FieldCase(
             name: "An answer key with no season leaves the field out",
@@ -504,30 +709,109 @@ struct ClassifierBenchmarkTests {
         #expect(testSubject.tokens(in: fixture.colours) == fixture.tokens, "\(fixture)")
     }
 
+    /// Every word the catalogue carries has to land on its family, in both
+    /// languages, or a garment is scored on vocabulary instead of accuracy.
+    @Test("Every catalogue colour name resolves to its family",
+          arguments: ColourCatalogue.names)
+    func everyCatalogueNameResolvesToItsFamily(fixture: ColourNameCase) {
+        let testSubject = ClassifierBenchmark.self
+
+        #expect(testSubject.family(for: fixture.name) == fixture.family, "\(fixture)")
+    }
+
+    /// "sand" and "sabbia" are one answer: the key is English and the model
+    /// answers in the language it was asked in, so each family has to read the
+    /// same whichever vocabulary named it.
+    @Test("The two spellings of a family are one answer",
+          arguments: ColourCatalogue.families)
+    func bothSpellingsOfAFamilyAreOneAnswer(fixture: ColourFamily) {
+        let testSubject = ClassifierBenchmark.self
+
+        let english = testSubject.families(in: fixture.english.joined(separator: ", "))
+        let italian = testSubject.families(in: fixture.italian.joined(separator: ", "))
+        let expected = Set([fixture.family])
+
+        #expect(english == expected, "\(fixture): the English names did not read as one family")
+        #expect(italian == expected, "\(fixture): the Italian names did not read as one family")
+    }
+
+    private static let lookupCases: [LookupCase] = [
+        LookupCase(name: "The whole name is looked up first", colour: "Ice Blue", family: "blue"),
+        LookupCase(
+            name: "A name whose words mean nothing alone is still its whole self",
+            colour: "Fair Isle",
+            family: "multicolour"
+        ),
+        LookupCase(
+            name: "A compound the table does not list falls to its family word",
+            colour: "Dark Navy",
+            family: "blue"
+        ),
+        LookupCase(
+            name: "The first family word decides, not the last",
+            colour: "Red Rust",
+            family: "red"
+        ),
+        LookupCase(
+            name: "A name the table does not know keeps its own text",
+            colour: "Chartreuse",
+            family: "chartreuse"
+        ),
+        LookupCase(
+            name: "The fallback is the name itself, trimmed and lowercased",
+            colour: "  Houndstooth  ",
+            family: "houndstooth"
+        ),
+    ]
+
+    /// Whole name, then the first word that names a family, then the name as it
+    /// is: folding an unknown word into the nearest family would invent a match.
+    @Test("A colour name is looked up whole, then by family word, then as itself",
+          arguments: lookupCases)
+    func aColourNameIsResolvedInOrder(fixture: LookupCase) {
+        let testSubject = ClassifierBenchmark.self
+
+        #expect(testSubject.family(for: fixture.colour) == fixture.family, "\(fixture)")
+    }
+
     private static let recallCases: [RecallCase] = [
         RecallCase(
-            name: "Every name was answered in another order and case",
+            name: "Every family was answered in another order and case",
             truthColours: "Rust, Sand",
             predictionColours: "sand,rust",
             matched: 2,
             expected: 2
         ),
         RecallCase(
-            name: "A name answered twice counts once",
+            name: "Every family was answered in the other language",
+            truthColours: "Sand, Rust",
+            predictionColours: "sabbia, ruggine",
+            matched: 2,
+            expected: 2
+        ),
+        RecallCase(
+            name: "Two names of one family are one family",
+            truthColours: "Sand, beige",
+            predictionColours: "sabbia",
+            matched: 1,
+            expected: 1
+        ),
+        RecallCase(
+            name: "A family answered twice counts once",
             truthColours: "Sand, Rust",
             predictionColours: "sand, sand",
             matched: 1,
             expected: 2
         ),
         RecallCase(
-            name: "An extra name does not inflate the score",
+            name: "An extra family does not inflate the score",
             truthColours: "Sand",
             predictionColours: "Sand, Olive",
             matched: 1,
             expected: 1
         ),
         RecallCase(
-            name: "A name nobody answered is a miss",
+            name: "A family nobody answered is a miss",
             truthColours: "Sand",
             predictionColours: "Olive",
             matched: 0,
@@ -542,11 +826,11 @@ struct ClassifierBenchmarkTests {
         ),
     ]
 
-    /// Token recall is the loose reading: how many of the expected names the
-    /// classifier gave at all, out of the names the catalogue lists.
-    @Test("Colour names are scored by how many were recalled",
+    /// Family recall is the per-name reading: how many of the families the key
+    /// named came back at all, out of the families it named.
+    @Test("Colour families are scored by how many were recalled",
           arguments: recallCases)
-    func colourNamesAreScoredByRecall(fixture: RecallCase) throws {
+    func colourFamiliesAreScoredByRecall(fixture: RecallCase) throws {
         let testSubject = ClassifierBenchmark.self
         let entry = BenchmarkEntry(
             asset: Baseline.asset,
@@ -556,7 +840,7 @@ struct ClassifierBenchmarkTests {
         )
 
         let report = testSubject.report(for: [entry])
-        let score = try #require(report.score(.coloursTokenRecall), "\(fixture)")
+        let score = try #require(report.score(.coloursFamilyRecall), "\(fixture)")
 
         #expect(score.correct == fixture.matched, "\(fixture)")
         #expect(score.total == fixture.expected, "\(fixture)")
@@ -617,23 +901,103 @@ struct ClassifierBenchmarkTests {
         #expect(testSubject.score(.category) == nil)
     }
 
+    // MARK: - The metadata block
+
+    private static let metadataValueCases: [MetadataValueCase] = [
+        MetadataValueCase(name: "A missing value reads unknown", raw: nil, expected: "unknown"),
+        MetadataValueCase(name: "An empty value reads unknown", raw: "", expected: "unknown"),
+        MetadataValueCase(name: "A blank value reads unknown", raw: "  \n\t", expected: "unknown"),
+        MetadataValueCase(name: "A real value is kept, trimmed", raw: " d6c4039 ", expected: "d6c4039"),
+        MetadataValueCase(name: "A value is otherwise its own text", raw: "26.0", expected: "26.0"),
+    ]
+
+    /// A blank cell reads as a quoting bug, so a field whose source said nothing
+    /// says `unknown` instead — never empty.
+    @Test("A metadata value never reads empty: a missing one reads unknown",
+          arguments: metadataValueCases)
+    func aMetadataValueNeverReadsEmpty(fixture: MetadataValueCase) {
+        let testSubject = BenchmarkMetadata.self
+
+        #expect(testSubject.value(fixture.raw) == fixture.expected, "\(fixture)")
+        #expect(testSubject.unknown == "unknown")
+    }
+
+    /// The block is compared key by key between two runs, so its seven rows keep
+    /// one fixed order and the file's own snake_case spelling.
+    @Test("The block lists its seven rows in the file's order")
+    func metadataRowsKeepTheirOrder() {
+        let testSubject = MetadataFixture.metadata
+
+        #expect(testSubject.rows.map(\.key) == [
+            "commit",
+            "build_timestamp",
+            "ios_version",
+            "device_model",
+            "model_availability",
+            "answer_language",
+            "input_mode",
+        ])
+        #expect(testSubject.rows.map(\.value) == [
+            MetadataFixture.commit,
+            MetadataFixture.buildTimestamp,
+            MetadataFixture.iosVersion,
+            MetadataFixture.deviceModel,
+            "available",
+            MetadataFixture.answerLanguage,
+            "single_image",
+        ])
+    }
+
+    @Test("Every availability reason is written in the file's spelling")
+    func availabilityReasonsKeepTheirSpelling() {
+        let testSubject = BenchmarkModelAvailability.allCases
+
+        #expect(testSubject.map(\.rawValue) == [
+            "available",
+            "device_not_eligible",
+            "not_enabled",
+            "model_not_ready",
+            "failed",
+        ])
+    }
+
+    @Test("Every input mode is written in the file's spelling")
+    func inputModesKeepTheirSpelling() {
+        let testSubject = BenchmarkInputMode.allCases
+
+        #expect(testSubject.map(\.rawValue) == ["single_image", "cutout_and_original"])
+    }
+
     // MARK: - The file
 
-    /// The whole file for one clean garment, read as a person reads it: a
-    /// header, the row, then the summary block.
-    @Test("The CSV carries the header, the row and the summary in that order")
-    func csvCarriesHeaderRowAndSummary() {
-        let testSubject = ClassifierBenchmark.self
-        let entry = BenchmarkEntry(
+    private static func cleanEntry() -> BenchmarkEntry {
+        BenchmarkEntry(
             asset: Baseline.asset,
             name: Baseline.name,
             truth: Baseline.truth,
             prediction: Baseline.prediction
         )
+    }
 
-        let csv = testSubject.csv(testSubject.report(for: [entry]))
+    /// The whole file for one clean garment, read as a person reads it: the
+    /// metadata block, a blank line, the header, the row, then the summary.
+    @Test("The CSV opens with the metadata block, then the table, then the summary")
+    func csvCarriesMetadataThenHeaderRowAndSummary() {
+        let testSubject = ClassifierBenchmark.self
+        let report = testSubject.report(for: [Self.cleanEntry()])
+
+        let csv = testSubject.csv(report, metadata: MetadataFixture.metadata)
 
         let expected = """
+        metadata
+        commit,d6c4039
+        build_timestamp,2026-11-18T09:12:44Z
+        ios_version,26.0
+        device_model,iPhone 17 Pro
+        model_availability,available
+        answer_language,en
+        input_mode,single_image
+
         asset,name,note,category_truth,category_predicted,category_match,warmth_truth,warmth_predicted,warmth_match,season_truth,season_predicted,season_match,body_area_truth,body_area_predicted,body_area_match,role_truth,role_predicted,role_match,colours_truth,colours_predicted,colours_match
         coat.png,Wool Coat,,tops,tops,match,light,light,match,all_season,all_season,match,upper_body,upper_body,match,top,top,match,"sand, rust","sand, rust",match
 
@@ -646,23 +1010,53 @@ struct ClassifierBenchmarkTests {
         season,100.0%,1,1
         body_area,100.0%,1,1
         role,100.0%,1,1
-        colours_exact_set,100.0%,1,1
-        colours_token_recall,100.0%,2,2
+        colours_family_coverage,100.0%,1,1
+        colours_family_recall,100.0%,2,2
 
         """
 
         #expect(csv == expected)
     }
 
-    /// An empty run still writes its header and a summary of zeroes, so the
-    /// file reads as "nothing was judged" instead of "everything was wrong".
+    /// A metadata value is quoted by the same rule as a garment's, so a device
+    /// identifier carrying a comma cannot push the block out of its columns.
+    @Test("A metadata value holding a comma is quoted")
+    func metadataValuesAreQuoted() {
+        let testSubject = ClassifierBenchmark.self
+        let report = testSubject.report(for: [Self.cleanEntry()])
+
+        let csv = testSubject.csv(report, metadata: MetadataFixture.commaMetadata)
+
+        #expect(csv.contains("device_model,\"iPhone17,1\""))
+        #expect(csv.hasPrefix("metadata\ncommit,d6c4039\n"))
+    }
+
+    /// A build that was never stamped still produces a file, and every missing
+    /// value reads `unknown` so the block is never a row of blanks.
+    @Test("An unstamped build reads unknown, never empty")
+    func anUnstampedBuildReadsUnknown() {
+        let testSubject = ClassifierBenchmark.self
+        let report = testSubject.report(for: [Self.cleanEntry()])
+
+        let csv = testSubject.csv(report, metadata: MetadataFixture.unstamped)
+
+        #expect(csv.contains("commit,unknown\n"))
+        #expect(csv.contains("build_timestamp,unknown\n"))
+        #expect(csv.contains("model_availability,failed\n"))
+        #expect(csv.contains("ios_version,26.0\n"))
+    }
+
+    /// An empty run still writes the block, its header and a summary of zeroes,
+    /// so the file reads as "nothing was judged" instead of "everything was
+    /// wrong".
     @Test("An empty run still writes its header and a summary of zeroes")
     func csvOnEmptyRunKeepsHeaderAndZeroes() {
         let testSubject = ClassifierBenchmark.self
 
-        let csv = testSubject.csv(testSubject.report(for: []))
+        let csv = testSubject.csv(testSubject.report(for: []), metadata: MetadataFixture.metadata)
         let lines = csv.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
 
+        #expect(lines.first == "metadata")
         #expect(
             lines.contains("asset,name,note,category_truth,category_predicted,category_match,"
                 + "warmth_truth,warmth_predicted,warmth_match,season_truth,season_predicted,"
@@ -687,8 +1081,8 @@ struct ClassifierBenchmarkTests {
     func accuracyIsWrittenWithOneDecimal() {
         let testSubject = ClassifierBenchmark.self
         let entries = [
-            ReportFixture.entries[0],
-            ReportFixture.entries[0],
+            Self.cleanEntry(),
+            Self.cleanEntry(),
             BenchmarkEntry(
                 asset: "missed.png",
                 name: "Missed Tee",
@@ -697,11 +1091,11 @@ struct ClassifierBenchmarkTests {
             ),
         ]
 
-        let csv = testSubject.csv(testSubject.report(for: entries))
+        let csv = testSubject.csv(testSubject.report(for: entries), metadata: MetadataFixture.metadata)
 
         #expect(csv.contains("category,66.7%,2,3"))
         #expect(csv.contains("warmth,100.0%,3,3"))
-        #expect(csv.contains("colours_token_recall,100.0%,6,6"))
+        #expect(csv.contains("colours_family_recall,100.0%,6,6"))
     }
 
     private static let quotingCases: [QuotingCase] = [
@@ -729,7 +1123,7 @@ struct ClassifierBenchmarkTests {
             prediction: Baseline.prediction
         )
 
-        let csv = testSubject.csv(testSubject.report(for: [entry]))
+        let csv = testSubject.csv(testSubject.report(for: [entry]), metadata: MetadataFixture.metadata)
 
         #expect(
             csv.contains("\(Baseline.asset),\(fixture.escaped),"),

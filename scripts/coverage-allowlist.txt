@@ -25,7 +25,7 @@ FitCheck/DesignSystem/Theme.swift	palette, metric constants and the scaled-contr
 FitCheck/Features/AddGarment/AddGarmentFlow.swift	SwiftUI view body: the capture to review flow is only reachable from the UI tests
 FitCheck/Features/AddGarment/CameraController.swift	AVCaptureSession capture: no camera and no authorisation prompt in the unit target
 FitCheck/Features/AddGarment/ProcessingViews.swift	SwiftUI view body: only reachable from the UI tests, the logic it shows lives in the segmenter
-FitCheck/Features/Diagnostics/ClassifierBenchmarkView.swift	Debug-only classifier benchmark: it reads 39 bundled PNGs and asks the live model, which no unit target can do; the rules it applies are the pure ClassifierBenchmark — label equality, colour normalisation, the percentages and the CSV quoting — and those are what the unit target covers
+FitCheck/Features/Diagnostics/ClassifierBenchmarkView.swift	Debug-only classifier benchmark: it reads 39 bundled PNGs and asks the live model, which no unit target can do; the rules it applies are the pure ClassifierBenchmark — label equality, colour families, the percentages and the CSV quoting — and those are what the unit target covers
 FitCheck/Features/Home/ComposerView.swift	SwiftUI view body: only reachable from the UI tests, the uncovered remainder is presentation
 FitCheck/Features/Home/GeneratingView.swift	SwiftUI view body: only reachable from the UI tests, it renders AppState's generation state
 FitCheck/Features/Home/HomeView.swift	SwiftUI view body: only reachable from the UI tests, its rules live in AppState

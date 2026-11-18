@@ -113,34 +113,34 @@
         }
       }
     },
-    "Colours · exact set" : {
+    "Colours · families covered" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Colours · exact set"
+            "value" : "Colours · families covered"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Colori · insieme esatto"
+            "value" : "Colori · famiglie coperte"
           }
         }
       }
     },
-    "Colours · names matched" : {
+    "Colours · families matched" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Colours · names matched"
+            "value" : "Colours · families matched"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Colori · nomi azzeccati"
+            "value" : "Colori · famiglie azzeccate"
           }
         }
       }

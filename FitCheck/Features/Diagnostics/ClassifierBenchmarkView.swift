@@ -214,8 +214,8 @@ struct ClassifierBenchmarkView: View {
         case .season: l("Season", table: "Diagnostics")
         case .bodyArea: l("Body Area", table: "Diagnostics")
         case .role: l("Role", table: "Diagnostics")
-        case .coloursExactSet: l("Colours · exact set", table: "Diagnostics")
-        case .coloursTokenRecall: l("Colours · names matched", table: "Diagnostics")
+        case .coloursFamilyCoverage: l("Colours · families covered", table: "Diagnostics")
+        case .coloursFamilyRecall: l("Colours · families matched", table: "Diagnostics")
         }
     }
 
@@ -283,7 +283,7 @@ final class ClassifierBenchmarkRunner {
             }
             let report = ClassifierBenchmark.report(for: entries)
             let file = try Self.write(
-                ClassifierBenchmark.csv(report),
+                ClassifierBenchmark.csv(report, metadata: Self.metadata()),
                 into: directory ?? FileManager.default.temporaryDirectory,
                 at: .now
             )
@@ -412,6 +412,72 @@ final class ClassifierBenchmarkRunner {
         return try? Data(contentsOf: url)
     }
 
+    // MARK: Attribution
+
+    /// The two keys `project.yml`'s attribution phase stamps into the built
+    /// app, so the file can say which build produced the run. Spelled here as
+    /// the single place the runner reads them; `project.yml` is the one place
+    /// they are written.
+    private enum Attribution {
+        static let commit = "FitCheckBuildCommit"
+        static let timestamp = "FitCheckBuildTimestamp"
+    }
+
+    /// The provenance block for this run, read where only a launched app can:
+    /// the built Info.plist, the running OS and the model's own answer.
+    ///
+    /// Every value goes through `BenchmarkMetadata.value`, so a build that was
+    /// not stamped and a device that answered nothing read `unknown` — a run is
+    /// still worth having, but it must not look like it was measured on a build
+    /// whose name happened to be empty.
+    ///
+    /// Input mode is fixed at a single image because that is what this runner
+    /// gives the classifier: one cut-out standing in for both photographs.
+    private static func metadata() -> BenchmarkMetadata {
+        BenchmarkMetadata(
+            commit: BenchmarkMetadata.value(stamp(Attribution.commit)),
+            buildTimestamp: BenchmarkMetadata.value(stamp(Attribution.timestamp)),
+            iosVersion: BenchmarkMetadata.value(UIDevice.current.systemVersion),
+            deviceModel: BenchmarkMetadata.value(deviceModel()),
+            modelAvailability: availability(),
+            answerLanguage: answerLanguage,
+            inputMode: .singleImage
+        )
+    }
+
+    private static func stamp(_ key: String) -> String? {
+        Bundle.main.object(forInfoDictionaryKey: key) as? String
+    }
+
+    /// The hardware identifier the device reports — `iPhone17,1`, not the
+    /// "iPhone" `UIDevice.current.model` says — because two runs on the same iOS
+    /// are told apart by the hardware, not by the family name.
+    private static func deviceModel() -> String? {
+        var info = utsname()
+        guard uname(&info) == 0 else { return UIDevice.current.model }
+
+        // `machine` is a fixed-size C buffer: the identifier ends at the first
+        // zero byte, and whatever follows it is padding.
+        let identifier = withUnsafeBytes(of: &info.machine) { bytes in
+            String(decoding: bytes.prefix { $0 != 0 }, as: UTF8.self)
+        }
+        return identifier.isEmpty ? UIDevice.current.model : identifier
+    }
+
+    /// The model's own answer in the file's spelling: `available` when it can be
+    /// reached, otherwise the reason it cannot — the same four the app shows a
+    /// person, so a baseline's "no answers" has a cause beside it.
+    private static func availability() -> BenchmarkModelAvailability {
+        guard let reason = ModelUnavailability.current else { return .available }
+
+        switch reason {
+        case .deviceNotEligible: return .deviceNotEligible
+        case .notEnabled: return .notEnabled
+        case .modelNotReady: return .modelNotReady
+        case .failed: return .failed
+        }
+    }
+
     // MARK: The file
 
     /// Writes the CSV and answers where it landed.
@@ -501,8 +567,9 @@ enum BenchmarkRunError: LocalizedError {
     }
 }
 
-/// English, always: the catalogue's colour names are English, and only the name
-/// and the colours follow the answer language — an Italian run would score
-/// every colour as a miss.
+/// English, always: the catalogue's field labels are the app's English raw
+/// values and its garment names are English, so an Italian run would score every
+/// one of those as a miss. Colours are no longer a reason to pin the language —
+/// they are scored by family, which carries both vocabularies.
 private let answerLanguage = Localization.english.modelLanguage
 #endif
