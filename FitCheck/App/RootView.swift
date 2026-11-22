@@ -190,10 +190,6 @@ private struct AppContent: View {
         // selected — the way back now that no screen carries a New Fit Check
         // button. Invisible, and it changes nothing else about the bar.
         .background { TabBarRetapReader { retapHomeTab() } }
-        // A sideways swipe on the content selects the tab beside it, through
-        // the same `app.tab` a tap writes, so the change is the bar's own
-        // rather than an animation of this view's.
-        .background { TabSwipeReader { swipeTabs(by: $0) } }
         .overlay(alignment: .bottom) {
             if app.isSelecting, app.tab == .closet {
                 SelectionToolbar()
@@ -300,17 +296,6 @@ private struct AppContent: View {
         app.reset()
     }
 
-    /// One step along the bar, from a swipe.
-    ///
-    /// Nothing happens while the selection toolbar is up: it stands in for the
-    /// bar, and leaving the closet would carry the tools onto a screen with
-    /// nothing selected on it.
-    private func swipeTabs(by step: Int) {
-        guard !app.isSelecting else { return }
-        guard let target = app.tab.adjacent(by: step) else { return }
-        app.tab = target
-    }
-
     private func confirmDelete(_ item: ClothingItem) {
         // Read the context *now* and capture the value. `@Environment` is only
         // valid while the view graph is evaluating this view; a closure that
@@ -349,6 +334,20 @@ extension View {
 }
 
 // MARK: - Tab re-tap
+
+/// An invisible view whose only job is to notice the window it lands in: the
+/// re-tap recogniser has to live on the window to see a tap on the bar, which
+/// is never this view's own.
+///
+/// It takes no touches of its own.
+private final class WindowAnchor: UIView {
+    var onWindow: ((UIWindow) -> Void)?
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if let window { onWindow?(window) }
+    }
+}
 
 /// Runs `onRetap` when the wearer taps the tab bar item that is already
 /// selected.

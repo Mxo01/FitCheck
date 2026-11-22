@@ -91,11 +91,6 @@ struct OutfitsView: View {
     /// the full-swipe, the rubber-banding and the VoiceOver actions that come
     /// with it. The list's own chrome is stripped back to the card layout the
     /// rest of the app uses.
-    ///
-    /// The identifier is what tells the shell's swipe reader that the rows under
-    /// a finger here own their sideways drag, so it stands aside for them —
-    /// and only for them: the closet's grid and list scroll the same way and
-    /// still hand the drag to the shell.
     private var list: some View {
         List {
             ForEach(outfits) { outfit in
@@ -137,7 +132,6 @@ struct OutfitsView: View {
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .scrollIndicators(.hidden)
-        .accessibilityIdentifier(TabSwipePolicy.savedOutfitsListIdentifier)
     }
 
     private var emptyState: some View {
