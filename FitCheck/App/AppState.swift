@@ -30,20 +30,8 @@ final class AppState {
         case failed(code: String, reason: ModelUnavailability? = nil)
     }
 
-    /// The four tabs in the order the bar draws them. That order is what "next"
-    /// and "previous" mean, so it is the declaration order and nothing else.
-    enum Tab: CaseIterable {
+    enum Tab {
         case home, closet, outfits, settings
-
-        /// The tab one step along the bar — `1` for the next, `-1` for the
-        /// previous — or `nil` at either end. A swipe never wraps round, because
-        /// the bar has no ring either: the last tab has nothing after it.
-        func adjacent(by step: Int) -> Tab? {
-            guard let index = Self.allCases.firstIndex(of: self) else { return nil }
-            let target = index + step
-            guard Self.allCases.indices.contains(target) else { return nil }
-            return Self.allCases[target]
-        }
     }
 
     // MARK: - Init
