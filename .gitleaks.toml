@@ -5,9 +5,29 @@ title = "FitCheck gitleaks config"
 [extend]
 useDefault = true
 
+[[rules]]
+# An Apple team ID is the account identifier that signing is tied to, and it
+# must come from FITCHECK_TEAM_ID at build time, never from a tracked file.
+id = "apple-team-id"
+description = "Apple Developer Team ID"
+regex = '''(?i)(?:TeamIdentifier|DEVELOPMENT_TEAM|PROVISIONING_TEAM|team-identifier)(?:[ \t]*["']?[ \t]*[=:>][ \t]*["']?[A-Z0-9]{10}\b|\s*</key>\s*<string>\s*[A-Z0-9]{10}\b)'''
+keywords = ["teamidentifier", "development_team", "provisioning_team", "team-identifier"]
+tags = ["apple", "identity"]
+
+[[rules]]
+# A provisioning profile carries the team ID, the device UDIDs and the
+# entitlements; it is signed output for one machine and never committed.
+id = "apple-provisioning-profile"
+description = "Apple provisioning profile"
+regex = '''(?i)(?:<key>[ \t]*(?:ProvisionedDevices|TeamIdentifier)[ \t]*</key>|BEGIN[ \t]+PROVISIONING[ \t]+PROFILE|ProvisioningProfile:[ \t]*[A-Za-z0-9._-]+)'''
+keywords = ["provisioneddevices", "teamidentifier", "provisioning profile"]
+tags = ["apple", "identity"]
+
 [allowlist]
 description = "Global allowlist"
 paths = [
   '''(?i)\.lock$''',
   '''(?i)package-lock\.json$''',
 ]
+# The ten-X placeholder in the docs is not a team ID.
+regexes = ['''X{10}''']
