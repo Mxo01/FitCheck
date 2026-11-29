@@ -1,9 +1,16 @@
 name: gitleaks
 
-# Secret scanning runs on every push and every pull request, not only on PRs.
+# Secret scanning runs once per change: on the pull request, and on main after
+# the merge. The unfiltered push trigger scanned the same commit twice.
 on:
   push:
+    branches: [main]
   pull_request:
+
+# A superseded scan of the same ref has nothing left to say.
+concurrency:
+  group: gitleaks-${{ github.ref }}
+  cancel-in-progress: true
 
 # On a pull_request event the action lists the PR's commits to decide what to
 # scan, which the default read-only token can't do — the job died on a 403
