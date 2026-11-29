@@ -2,8 +2,8 @@
 build/
 # Local build copies. They carried a signed app with an embedded.mobileprovision,
 # so they must never reach a commit.
-build-dev/
-build-final/
+build-dev
+build-final
 DerivedData/
 xcuserdata/
 *.xcuserstate
