@@ -55,26 +55,37 @@ private final class CoordinateLog: @unchecked Sendable {
 }
 
 /// Counts how often the placeholder namer was asked, so a test can tell a name
-/// that came through the seam from one that was never resolved at all. A lock
-/// for the same reason as `CoordinateLog`: the namer is `Sendable`.
+/// that came through the seam from one that was never resolved at all, and
+/// keeps the position it was asked about — the map is the second thing a fix
+/// reaches, so what it sees is part of the same promise. A lock for the same
+/// reason as `CoordinateLog`: the namer is `Sendable`.
 private final class NamingLog: @unchecked Sendable {
     private let lock = NSLock()
     private var recordedCalls = 0
+    private var recordedCoordinate: CLLocationCoordinate2D?
 
     var calls: Int { lock.withLock { recordedCalls } }
 
+    /// The pair the namer was handed, read back once the fetch is over.
+    var coordinate: CLLocationCoordinate2D? { lock.withLock { recordedCoordinate } }
+
     func recordCall() { lock.withLock { recordedCalls += 1 } }
+
+    func record(_ coordinate: CLLocationCoordinate2D) {
+        lock.withLock { recordedCoordinate = coordinate }
+    }
 }
 
-/// What stands in for MapKit: one fixed label for any coordinate. The real
-/// namer asks Apple's map stack, which cannot answer in the unit target — so
-/// every service built here is handed this one instead, and the suite makes no
-/// reverse-geocoding call at all.
+/// What stands in for MapKit: one fixed label for any coordinate, and a note of
+/// the position it was handed. The real namer asks Apple's map stack, which
+/// cannot answer in the unit target — so every service built here is handed
+/// this one instead, and the suite makes no reverse-geocoding call at all.
 private struct FixedPlaceNamer: PlaceNaming {
     let asked: NamingLog
 
     func name(for location: CLLocation) async -> String {
         asked.recordCall()
+        asked.record(location.coordinate)
         return SeamFixture.placeLabel
     }
 }
@@ -222,9 +233,10 @@ private func isLocationTimedOut(_ error: WeatherFetchError?) -> Bool {
 
 // MARK: - Suite
 
-/// What the app promises at the seam: whoever answers the forecast gets a
-/// position rounded to two decimals, a reading comes back as a snapshot, and a
-/// failure comes back as an error the sheet can read — never a trap.
+/// What the app promises at the seam: whoever answers the forecast, and whoever
+/// names the place, gets one position rounded to two decimals; a reading comes
+/// back as a snapshot, and a failure comes back as an error the sheet can read —
+/// never a trap.
 @MainActor
 @Suite("Weather provider seam")
 struct WeatherProviderSeamTests {
@@ -298,6 +310,50 @@ struct WeatherProviderSeamTests {
             handed.longitude == SeamFixture.roundedLongitude,
             "\(regression) Expected \(SeamFixture.roundedLongitude), got \(handed.longitude)."
         )
+    }
+
+    /// The other thing a fix leaves the device for: the map, to name the place.
+    /// It used to be handed the raw fix while the provider got the rounded one,
+    /// so one reading sent two positions out — the coarse pair and the exact
+    /// doorway. The gate rounds before either seam, so a raw fix reaching
+    /// MapKit goes red here, on the same promise as the test above.
+    @Test("The place namer is handed the same rounded coordinate as the provider")
+    func namerSeesTheRoundedCoordinate() async throws {
+        let handed = CoordinateLog()
+        let asked = NamingLog()
+        let testSubject = makeService(
+            provider: ScriptedWeatherProvider(answer: .reading(SeamFixture.reading), handed: handed),
+            naming: FixedPlaceNamer(asked: asked)
+        )
+
+        await testSubject.refresh()
+
+        let named = try #require(asked.coordinate)
+        let regression = "The CLLocation handed to the place namer is not rounded to two decimals: a raw fix reaches MapKit, so a position finer than a kilometre leaves the device on the map lookup."
+
+        #expect(
+            named.latitude == SeamFixture.roundedLatitude,
+            "\(regression) Expected \(SeamFixture.roundedLatitude), got \(named.latitude)."
+        )
+        #expect(
+            named.longitude == SeamFixture.roundedLongitude,
+            "\(regression) Expected \(SeamFixture.roundedLongitude), got \(named.longitude)."
+        )
+
+        // One pair, not two. The provider and the namer must not each be given a
+        // position the other never saw, because then neither call can say how
+        // much of a fix it was allowed to take.
+        let forecast = try #require(handed.coordinate)
+        #expect(
+            forecast.latitude == named.latitude && forecast.longitude == named.longitude,
+            "The provider was handed (\(forecast.latitude), \(forecast.longitude)) and the namer (\(named.latitude), \(named.longitude)): one reading sent two coordinates out, so the rounding rule is decided in more than one place."
+        )
+
+        // The name still crosses the seam, so the assertions above are about a
+        // real naming call rather than one that never landed.
+        let snapshot = try #require(testSubject.snapshot)
+        #expect(snapshot.locationName == SeamFixture.placeLabel)
+        #expect(asked.calls == 1)
     }
 
     @Test("A typed provider failure reaches lastError unchanged")

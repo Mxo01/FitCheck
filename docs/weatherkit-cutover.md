@@ -115,7 +115,7 @@ Deleting the tests with the table is the point: they assert a mapping nothing re
 
 | Suite | File | What it holds |
 | --- | --- | --- |
-| Weather provider seam | `FitCheckTests/WeatherProviderSeamTests.swift` | the contract: a reading crosses the seam onto a snapshot field by field, a typed failure survives it, an untyped one is translated, the placeholder stands in flagged, the labels round, the permission arms fail without spending a request |
+| Weather provider seam | `FitCheckTests/WeatherProviderSeamTests.swift` | the contract: a reading crosses the seam onto a snapshot field by field, the provider and the namer are handed one rounded pair, a typed failure survives it, an untyped one is translated, the placeholder stands in flagged, the labels round, the permission arms fail without spending a request |
 | Named place forecast | `FitCheckTests/NamedPlaceTests.swift` | the wearer's own wording wins over the map; no fix, permission or naming request is spent on a named place; a failed read keeps the previous reading; a success clears the error |
 | WeatherSnapshot and reading age | `FitCheckTests/FitCheckTests.swift`, `FitCheckTests/WeatherServiceTests.swift` | the three-hour window at its boundary, the banner's wording, the placeholder flag |
 
@@ -124,26 +124,35 @@ They survive the flip because they test the contract, not the transport: none of
 **What has to be adjusted in them when the value flips**, read off the code as it stands:
 
 - Nothing in the seam or named-place suites ever takes the default provider: every case passes its own `ScriptedWeatherProvider` through `WeatherService(provider:)`, so `WeatherProviderKind.active` is never consulted and the flip breaks no assertion there. No test names `WeatherProviderKind` at all.
-- `WeatherProviderSeamTests.roundingHoldsAtTheSeam` and the `forecastAt` rows of `NamedPlaceTests.pickedPlaces` pin the two-decimal coordinate. They are the two that §5's decision lands on — not the flip — and §5 says what happens to them in that commit.
+- `WeatherProviderSeamTests.roundingHoldsAtTheSeam` and `WeatherProviderSeamTests.namerSeesTheRoundedCoordinate`, plus the `forecastAt` rows of `NamedPlaceTests.pickedPlaces`, pin the two-decimal coordinate. They are the three that §5's decision lands on — not the flip — and §5 says what happens to them in that commit.
 - `SeamFixture.reading` and `SampleForecast.reading` carry `condition: "Overcast"` as a literal reading rather than a provider answer, so they stay valid, and `labelsRoundTheReading`'s "14°C overcast" keeps passing.
 
 ## 5. The coordinate
 
-Today the seam rounds, in `FitCheck/Services/WeatherService.swift`: `roundedForForecast(_:)` and `forecastCoordinateScale = 100` reduce the position to two decimals — a little over a kilometre — at the single call into the provider, in `fetch()`:
+Today the gate rounds, in `FitCheck/Services/WeatherService.swift`: `CoordinatePrecision.decimalPlaces = 2`, with `CoordinatePrecision.rounded(_:)` behind it, reduces the position to two decimals — a little over a kilometre. The gate is `readingPlace()`, the one place that produces the coordinate the app is about to describe, so both things that leave the device get the same coarse pair — the coordinate handed to the forecast provider, and the `CLLocation` handed to the map that names the place:
 
 ```swift
-let reading = try await provider.current(at: Self.roundedForForecast(place.coordinate))
+let coordinate = CoordinatePrecision.rounded(fix.coordinate)
+let location = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
+return (coordinate, await naming.name(for: location))
 ```
 
-The rule sits at the seam rather than inside a provider on purpose: whoever answers must not decide how much of a position it sees, and a second implementation added to the seam inherits the rule for free.
+`fetch()` hands what the gate returned to the provider unchanged:
 
-That reasoning is about a third party, and WeatherKit is not one. The coordinate stays inside Apple's stack, and Apple already holds the precise fix — CoreLocation produced it, on the same device, moments earlier — so rounding the forecast request buys no privacy at all. What it buys instead is silent approximation: a reading taken from the middle of a kilometre cell rather than from where the wearer is standing, which on a coastline or in a valley can be the next microclimate over.
+```swift
+let reading = try await provider.current(at: place.coordinate)
+```
 
-**Decision at cutover:** once WeatherKit is the only provider the build asks, the seam stops rounding and hands over the coordinate the fix or the picked place carries. The one line that changes is the call above — it becomes `provider.current(at: place.coordinate)` — after which `roundedForForecast(_:)` and `forecastCoordinateScale` have no caller and are deleted, along with the comment on the seam that explains a rule that no longer exists.
+The rule sits at the gate rather than inside a provider or the namer on purpose: whoever is asked must not decide how much of a position it sees, and a second implementation added to either seam inherits the rule for free. `OpenMeteoProvider` formats its request with the same `CoordinatePrecision.decimalPlaces`, so the wire format cannot drift from the rule.
 
-**What that commit also carries.** The change goes red in two tests, both of which pin the coordinate the provider is handed, and both are rewritten rather than deleted:
+That reasoning is about a third party, and WeatherKit is not one. The coordinate stays inside Apple's stack, and Apple already holds the precise fix — CoreLocation produced it, on the same device, moments earlier — so rounding the forecast request buys no privacy at all. What it buys instead is silent approximation: a reading taken from the middle of a kilometre cell rather than from where the wearer is standing, which on a coastline or in a valley can be the next microclimate over. The same holds for the map lookup, which runs on Apple's stack too.
+
+**Decision at cutover:** once WeatherKit is the only provider the build asks, the gate stops rounding and the pair the fix or the picked place carries goes out as it arrived — to the provider, and to the namer with it. `readingPlace()` stops calling `CoordinatePrecision`, which leaves the enum with no caller, so it is deleted along with the comment on the gate that explains a rule that no longer exists. `OpenMeteoProvider`, if §4 has not removed it yet, takes its own two-decimal format back in the same commit: a shared constant with no rule behind it is only a second place to edit.
+
+**What that commit also carries.** The change goes red in three tests, all of which pin the coordinate one of the seams is handed, and all are rewritten rather than deleted:
 
 - `WeatherProviderSeamTests.roundingHoldsAtTheSeam`, with `SeamFixture.roundedLatitude` / `roundedLongitude` and its regression message about a position finer than a kilometre leaving the device, becomes a test that the coordinate reaches the provider **unchanged** — the fix's own latitude and longitude, unaltered.
+- `WeatherProviderSeamTests.namerSeesTheRoundedCoordinate`, which pins the `CLLocation` the place namer is handed to that same pair and its regression message about a raw fix reaching MapKit, becomes a test that the raw fix reaches the namer too — unchanged, the fix's own latitude and longitude.
 - `NamedPlaceTests.pickedPlaces`, whose `forecastAt` rows are the two-decimal point, asserts the picked point exactly instead. The `coordinateTolerance` helper in that file stays, and its doc comment — "Two decimals is the promise about what leaves the device" — is rewritten with it, because the promise it describes is the one this commit retires.
 
 Rewritten rather than removed because the seam's guarantee inverts instead of disappearing: the promise changes from "never finer than a kilometre" to "exactly the point the fix or the pick carries", and a promise still needs a test — this one is what would catch rounding coming back, or a coordinate coarsened on its way through. A deleted test is a silent licence for either. Alongside them, the comment in `FitCheck/Services/WeatherKitProvider.swift` that reads *"The seam has already rounded this coordinate to two decimals…"* goes in the same commit — after it, that sentence is false.
@@ -163,11 +172,11 @@ The cutover is reversible while `OpenMeteoProvider` and its tests are still in t
 Revert in reverse order of the commits:
 
 1. **The removal commit**, if it landed: `OpenMeteoProvider`, `OpenMeteo.Sky`, `OpenMeteoProviderTests` and the `SkyCodeTests` block in `FitCheckTests.swift` come back together, because they went in one commit.
-2. **§5's coordinate change**, if it landed: the seam rounding returns, and the two tests it rewrote revert to their rounding form with it.
+2. **§5's coordinate change**, if it landed: the gate rounding returns, and the three tests it rewrote revert to their rounding form with it.
 3. **The value**, back to `.openMeteo` (step 3), then `xcodegen generate`.
 4. **The `entitlements:` block** out of `project.yml`, and the regenerated `FitCheck/FitCheck.entitlements` deleted with it. This is not optional: a free profile cannot carry the entitlement, so leaving the block in would make every build on a free account fail to sign — including the ones that worked before the window.
 5. **WeatherKit unticked** on the App ID, if that identifier is going back to a free account.
 
-**What it costs.** The app is back on a provider whose free tier is non-commercial only (§6), so a rollback keeps the app testable and installable on your own phone, and does not make it shippable. The privacy position reverts too: a coordinate leaves the device again, rounded to two decimals. `OpenMeteoProvider` keeps its own `%.2f` in the request, so the request stays coarse even in the window between reverting the value and restoring the seam's rule — which is part of why the two changes were separate commits.
+**What it costs.** The app is back on a provider whose free tier is non-commercial only (§6), so a rollback keeps the app testable and installable on your own phone, and does not make it shippable. The privacy position reverts too: a coordinate leaves the device again, rounded to two decimals. `OpenMeteoProvider` keeps formatting its request coarse on its own, so the request stays coarse even in the window between reverting the value and restoring the gate's rule — which is part of why the two changes were separate commits.
 
 **What is preserved.** The WMO table and its tests are recoverable from history in full, and the seam, named-place and snapshot suites never moved at all: the rollback is a revert of two commits, not a rewrite.

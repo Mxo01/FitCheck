@@ -218,6 +218,30 @@ struct MapKitPlaceNamer: PlaceNaming {
     }
 }
 
+/// How much of a position may leave the device.
+///
+/// Two decimals is a little over a kilometre, and a reading is identical at that
+/// resolution, so nothing finer has any reason to travel — not to the forecast
+/// and not to the map that names the place. The rule sits here, above the
+/// service's single gate, rather than in a provider or the namer: whoever is
+/// asked must not get to decide how much of a position it sees, and a second
+/// implementation added to either seam inherits it for free.
+enum CoordinatePrecision {
+    /// The decimals a coordinate keeps. Two is a little over a kilometre.
+    static let decimalPlaces = 2
+
+    /// The factor a coordinate is multiplied by to round at that place.
+    private static let scale = pow(10, Double(decimalPlaces))
+
+    /// The pair rounded to `decimalPlaces`, on both axes.
+    static func rounded(_ coordinate: CLLocationCoordinate2D) -> CLLocationCoordinate2D {
+        CLLocationCoordinate2D(
+            latitude: (coordinate.latitude * scale).rounded() / scale,
+            longitude: (coordinate.longitude * scale).rounded() / scale
+        )
+    }
+}
+
 /// Reads current conditions for the device's location, through whichever
 /// `WeatherProvider` the build was handed.
 ///
@@ -351,7 +375,7 @@ final class WeatherService: NSObject {
 
         do {
             let place = try await readingPlace()
-            let reading = try await provider.current(at: Self.roundedForForecast(place.coordinate))
+            let reading = try await provider.current(at: place.coordinate)
 
             snapshot = WeatherSnapshot(
                 temperature: reading.temperature,
@@ -377,36 +401,26 @@ final class WeatherService: NSObject {
         }
     }
 
-    /// The coordinate to describe and the name to show for it.
+    /// The coordinate to describe and the name to show for it, both already
+    /// reduced to what may leave the device.
     ///
     /// A named place wins over a fix and is never renamed: the wearer's own
     /// wording is better than anything the map would answer, and it costs no
     /// request. With no name stored this is the device path, which asks the
     /// place namer — and gets an empty name when the map has nothing to say.
+    ///
+    /// Rounding happens here, before either seam is handed the pair, so the map
+    /// and the forecast see the same coarse coordinate instead of each deciding
+    /// how much of a position to take.
     private func readingPlace() async throws -> (coordinate: CLLocationCoordinate2D, name: String) {
         if let namedCoordinate, let namedPlace {
-            return (namedCoordinate, namedPlace)
+            return (CoordinatePrecision.rounded(namedCoordinate), namedPlace)
         }
 
-        let location = try await currentLocation()
-        return (location.coordinate, await naming.name(for: location))
-    }
-
-    /// The scale that leaves two decimals — a little over a kilometre.
-    private static let forecastCoordinateScale: Double = 100
-
-    /// The precision a coordinate is reduced to before it leaves the device.
-    ///
-    /// Two decimals is a little over a kilometre, and the reading is identical
-    /// at that resolution, so nothing finer has any reason to travel. The rule
-    /// lives here, at the one call into the provider, rather than in a provider:
-    /// whoever answers must not get to decide how much of a position it sees,
-    /// and a second implementation added to the seam inherits it for free.
-    private static func roundedForForecast(_ coordinate: CLLocationCoordinate2D) -> CLLocationCoordinate2D {
-        CLLocationCoordinate2D(
-            latitude: (coordinate.latitude * forecastCoordinateScale).rounded() / forecastCoordinateScale,
-            longitude: (coordinate.longitude * forecastCoordinateScale).rounded() / forecastCoordinateScale
-        )
+        let fix = try await currentLocation()
+        let coordinate = CoordinatePrecision.rounded(fix.coordinate)
+        let location = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
+        return (coordinate, await naming.name(for: location))
     }
 
     private func currentLocation() async throws -> CLLocation {

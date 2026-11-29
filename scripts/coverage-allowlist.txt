@@ -45,4 +45,5 @@ FitCheck/Services/OutfitGenerator.swift	generate past the empty-closet guard awa
 FitCheck/Services/PhotoSafety.swift	the SensitiveContentAnalysis and Vision adapters answer only against the system's on-device analysis stack, which the unit target cannot produce or fake without faking the framework; the verdict and the PhotoIntake decision above them are pure and tested
 FitCheck/Services/ReminderScheduler.swift	UNUserNotificationCenter calls and storedLocalization await a real authorisation prompt
 FitCheck/Services/WeatherKitProvider.swift	compiled and deliberately unwired: a free provisioning profile cannot carry the WeatherKit entitlement, so it can neither run nor be tested
+FitCheck/Services/OpenMeteoProvider.swift	99.08% (108/109): the components.url guard cannot fail — the base URL is a hardcoded, valid literal — so no input reaches its throw (AGENTS.md entry 5); everything else, including the two-decimal formatting, is covered
 FitCheck/Services/WeatherService.swift	the MapKit place namer and the CoreLocation delegate callbacks cannot answer in the unit target
