@@ -5,11 +5,11 @@ import CoreLocation
 /// metric units outright so nothing here has to convert.
 ///
 /// The trade is that a coordinate leaves the device. It arrives here already
-/// rounded to two decimals by the seam in `WeatherService`, which is where the
-/// rule lives: a little over a kilometre is far coarser than the fix itself and
-/// makes no practical difference to a temperature reading. The `%.2f` below is
-/// belt-and-braces — it keeps the request coarse even if that guarantee ever
-/// regresses upstream.
+/// rounded by the gate in `WeatherService`, which is where the rule lives: a
+/// little over a kilometre is far coarser than the fix itself and makes no
+/// practical difference to a temperature reading. This request formats with the
+/// same `CoordinatePrecision.decimalPlaces` anyway — belt-and-braces, so it
+/// stays coarse even if the guarantee upstream ever regresses.
 struct OpenMeteoProvider: WeatherProvider {
 
     /// The session is injected so the request can be pointed at a stub and
@@ -27,8 +27,8 @@ struct OpenMeteoProvider: WeatherProvider {
         components.queryItems = [
             // Two decimals is a little over a kilometre. The reading is
             // identical at that resolution and the request carries less.
-            .init(name: "latitude", value: String(format: "%.2f", coordinate.latitude)),
-            .init(name: "longitude", value: String(format: "%.2f", coordinate.longitude)),
+            .init(name: "latitude", value: text(coordinate.latitude)),
+            .init(name: "longitude", value: text(coordinate.longitude)),
             .init(name: "current", value: "temperature_2m,apparent_temperature,weather_code,wind_speed_10m,is_day"),
             .init(name: "daily", value: "temperature_2m_max,temperature_2m_min,precipitation_probability_max"),
             .init(name: "wind_speed_unit", value: "kmh"),
@@ -64,6 +64,12 @@ struct OpenMeteoProvider: WeatherProvider {
             condition: sky.label,
             symbolName: sky.symbolName
         )
+    }
+
+    /// One axis as the request writes it: the seam's precision, never a literal
+    /// that could drift from the rule the gate applies.
+    private func text(_ value: Double) -> String {
+        String(format: "%.\(CoordinatePrecision.decimalPlaces)f", value)
     }
 
     // MARK: Wire format
