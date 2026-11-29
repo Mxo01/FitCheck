@@ -15,6 +15,7 @@
 # allowlisted, and the suite is green.
 
 FitCheck/App/AppState.swift	99.13% (227/229): the two uncovered lines are 290 (ToastMessage.id) and 315 (Confirmation.id), the compiler-generated UUID() default initialisers, which xccov reports unexecuted although both types are built in covered tests — an instrumentation gap, not untested behaviour; the OutfitGenerating seam's four outcomes are covered through a stub
+FitCheck/App/DemoCloset.swift	the -seedDemo seeding and its Bundle.main lookups only run inside a launched app, and the folder it reads is local-only, so the unit target has neither the launch path nor the files
 FitCheck/App/FitCheckApp.swift	process wiring: container creation and the store opener and deleter need a launched app
 FitCheck/App/RootView.swift	SwiftUI view body: the tab shell is only reachable from the UI tests
 FitCheck/DesignSystem/GarmentViews.swift	SwiftUI view body: only reachable from the UI tests, the uncovered remainder is layout

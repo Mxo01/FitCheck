@@ -1,5 +1,9 @@
 # Xcode
 build/
+# Local build copies. They carried a signed app with an embedded.mobileprovision,
+# so they must never reach a commit.
+build-dev
+build-final
 DerivedData/
 xcuserdata/
 *.xcuserstate
@@ -14,6 +18,10 @@ FitCheck/Info.plist
 
 # Agent workspace — briefs, plans and scratch files for a run, never staged.
 .opencode/
+
+# The demo wardrobe is local-only: 39 garments with their PNGs, restored from
+# docs/demo-assets.md. A -seedDemo launch without it warns instead of crashing.
+Mocks/
 
 # Swift Package Manager
 .build/

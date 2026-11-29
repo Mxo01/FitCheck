@@ -264,6 +264,20 @@ private struct AppContent: View {
         }
         .environment(\.theme, theme)
         .animation(.snappy(duration: 0.28), value: app.isSelecting)
+        // `Mocks/` is local-only data, so a `-seedDemo` launch on a tree
+        // without it comes up on an empty closet that looks like a broken
+        // screenshot run. Say why, once, and name the folder to restore.
+        .task {
+            guard !FitCheckApp.isUnitTestHost,
+                  FitCheckApp.shouldSeedDemo,
+                  !DemoCloset.isBundled
+            else { return }
+            app.showToast(
+                .warning,
+                "Demo closet unavailable",
+                "Mocks/ is not bundled - restore it with docs/demo-assets.md."
+            )
+        }
     }
 
     /// Selected tabs take the filled symbol, the rest the outlined one.

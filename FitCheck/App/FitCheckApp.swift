@@ -152,6 +152,9 @@ struct FitCheckApp: App {
         // second round of screenshots used to stack another closet on top of
         // the first.
         if isEmpty(container), Self.shouldSeedDemo {
+            // The outcome is not acted on here: the scene's content reads
+            // `DemoCloset.isBundled` itself and warns on screen when the folder
+            // is missing, which is the only thing a caller could do with it.
             DemoCloset.seed(into: ModelContext(container))
         } else if isEmpty(container), Self.shouldSeedCloset {
             let context = ModelContext(container)

@@ -30,11 +30,6 @@ targets:
     deploymentTarget: "26.0"
     sources:
       - path: FitCheck
-      # A folder reference, not a group: the loader asks for
-      # `Mocks/Garments/<asset>.png` by subdirectory, which only works if the
-      # structure survives into the bundle. Read solely under `-seedDemo`.
-      - path: Mocks
-        type: folder
     info:
       path: FitCheck/Info.plist
       properties:
@@ -72,6 +67,18 @@ targets:
     # without the repository should still produce a runnable app, and a missing
     # value must read as missing instead of looking like an empty commit.
     postBuildScripts:
+      # `Mocks/` is local-only data, not source. A source reference fails the
+      # copy phase when the folder is absent, so the build copies it when it is
+      # there and clears any stale copy when it is not, keeping
+      # `Mocks/Garments/<asset>.png` readable at the same bundle path.
+      - name: Bundle the local demo wardrobe
+        basedOnDependencyAnalysis: false
+        script: |
+          dest="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/Mocks"
+          rm -rf "$dest"
+          if [ -d "$SRCROOT/Mocks" ]; then
+            ditto "$SRCROOT/Mocks" "$dest"
+          fi
       - name: Stamp build attribution
         basedOnDependencyAnalysis: false
         # Declared as an input so the phase cannot start before the bundle's

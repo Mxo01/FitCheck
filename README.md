@@ -123,7 +123,7 @@ English and Italian ship. **Settings › Language** offers *System*, *English* a
 
 Which languages Apple Intelligence can reply in is the system's list, not the app's. When the resolved language is not on it, the interface stays localised, the model answers in English, and the result screen says so instead of presenting an English look as if it were Italian.
 
-Demo content in [`Mocks/`](Mocks/README.md) stays English: it is data, not copy.
+Demo content in `Mocks/` stays English: it is data, not copy. The folder is not committed — [`docs/demo-assets.md`](docs/demo-assets.md) describes it and how to restore it.
 
 ---
 
@@ -174,7 +174,7 @@ Two things behave differently there, and both look like bugs the first time:
 xcrun simctl launch booted com.mxo01.FitCheck -uiTesting -seedDemo
 ```
 
-Fills the closet from [`Mocks/`](Mocks/README.md) — 39 garments across every category — for screenshots and renders. Read only under that flag.
+The 39-garment wardrobe used for screenshots is **not committed** — the photographs are Unsplash stock, so they stay on the machine that has them. [`docs/demo-assets.md`](docs/demo-assets.md) says what the folder holds and how to restore it. With `Mocks/` restored, a `-seedDemo` launch fills the closet. Read only under that flag; without the folder the launch still succeeds and says the demo closet is unavailable.
 
 ---
 
@@ -191,7 +191,7 @@ A free Apple ID installs Fit Check on your own iPhone: no paid Apple Developer P
    open FitCheck.xcodeproj
    ```
 
-   Select the `FitCheck` target › **Signing & Capabilities** › tick **Automatically manage signing** › set **Team** to your personal team, the entry that reads *"Your Name (Personal Team)"*. That is the whole signing setup: Xcode registers the App ID and mints the development certificate on the first run, and `com.mxo01.FitCheck` is usually still free to claim. If Xcode answers *"the app identifier cannot be registered"*, it is taken — choose another in [`project.yml`](project.yml) under the `FitCheck` target's `settings` and regenerate:
+   Select the `FitCheck` target › **Signing & Capabilities** › tick **Automatically manage signing** › set **Team** to your personal team, the entry that reads *"Your Name (Personal Team)"*. That is the whole signing setup: Xcode registers the App ID and mints the development certificate on the first run, and `com.mxo01.FitCheck` is the author's own registered identifier, so it is already taken — choose your own in [`project.yml`](project.yml) under the `FitCheck` target's `settings` and regenerate (Xcode says *"the app identifier cannot be registered"* when it is not free):
 
    ```yaml
    PRODUCT_BUNDLE_IDENTIFIER: com.yourname.FitCheck
@@ -213,7 +213,7 @@ A free Apple ID installs Fit Check on your own iPhone: no paid Apple Developer P
 
 5. **The permissions, in the order they appear.** Location is asked for at launch — "Fit Check uses your location to suggest outfits based on the local weather" — and is optional: refuse it and the app assumes a mild day, says so in the composer and the conditions sheet, and still styles. Allowed, the conditions sheet names the place it read. Camera is asked for the first time you open the capture sheet. The photo library picker runs out of process, so no library-wide alert appears.
 
-6. **Demo closet (optional).** The 39-garment wardrobe in [`Mocks/`](Mocks/README.md) is read only under `-seedDemo`. In Xcode, **Product › Scheme › Edit Scheme › Run › Arguments** and add `-seedDemo`, then run. It seeds only into an empty store, so a second launch adds nothing; delete the app to seed again. A scheme edited by hand is lost on the next `xcodegen generate`, because the project it lives in is regenerated. `-seedCloset` is a different flag: the five-garment fixture with one saved look that the UI tests assert against.
+6. **Demo closet (optional).** The 39-garment wardrobe in `Mocks/` (not committed — [`docs/demo-assets.md`](docs/demo-assets.md)) is read only under `-seedDemo`. In Xcode, **Product › Scheme › Edit Scheme › Run › Arguments** and add `-seedDemo`, then run. It seeds only into an empty store, so a second launch adds nothing; delete the app to seed again. A scheme edited by hand is lost on the next `xcodegen generate`, because the project it lives in is regenerated. `-seedCloset` is a different flag: the five-garment fixture with one saved look that the UI tests assert against.
 
 7. **Seven days, then reinstall.** A free profile expires seven days after it is signed. The app then stops opening — not a crash, and nothing is lost. Reconnect the phone and press ⌘R again: the profile is renewed and the app opens with its closet, looks and settings intact, because reinstalling over the same bundle identifier keeps the local store. Changing the bundle identifier is a different app and starts empty. One free Apple ID can keep three side-loaded apps on a device at a time; a fourth means deleting one first. Photos, garments, looks and every decision stay on the phone: the only traffic out is the forecast — a coordinate rounded to two decimals to Open-Meteo — and the MapKit lookup that names the place.
 
@@ -238,7 +238,7 @@ xcodebuild -project FitCheck.xcodeproj -scheme FitCheck \
   test -only-testing:FitCheckTests
 ```
 
-`.github/workflows/ci.yml` runs the same command on a macOS runner for every pull request, prints the coverage report, then runs [`scripts/coverage_gate.py`](./scripts/coverage_gate.py), which requires **100% line coverage on every Swift file under `FitCheck/` that the pull request touches.** A file that cannot reach the standard from the unit target is named in [`scripts/coverage-allowlist.txt`](./scripts/coverage-allowlist.txt) with its reason, one path per line; anything missing from that list has no excuse, and [AGENTS.md](./AGENTS.md#testing) documents the entries and why each one exists. On a push to `main` the gate does not run: the merge that landed there already ran it. A documentation-only pull request (markdown files, [`docs/`](./docs)) starts no CI run — the secret scan is the only job it triggers — because there is no Swift to measure and nothing for the simulator to prove, while a change under [`scripts/`](./scripts) still runs the gate. `ClosetExporter` is still checked by reading the archive it produces back, and `Features/` is exercised by the UI tests.
+`.github/workflows/ci.yml` runs the same unit-test command on a macOS runner for every pull request that touches Swift: a `ubuntu-latest` job runs the Dynamic Type check first and the macOS job waits on it, and the simulator is resolved from the runner's device list. The run prints the coverage report and then runs [`scripts/coverage_gate.py`](./scripts/coverage_gate.py), which requires **100% line coverage on every Swift file under `FitCheck/` that the pull request touches.** A file that cannot reach the standard from the unit target is named in [`scripts/coverage-allowlist.txt`](./scripts/coverage-allowlist.txt) with its reason, one path per line; anything missing from that list has no excuse, and [AGENTS.md](./AGENTS.md#testing) documents the entries and why each one exists. On a push to `main` the gate does not run: the merge that landed there already ran it. A documentation-only pull request (markdown files, [`docs/`](./docs)) starts no CI run — the secret scan is the only job it triggers — because there is no Swift to measure and nothing for the simulator to prove, while a change under [`scripts/`](./scripts) still runs the gate. `ClosetExporter` is still checked by reading the archive it produces back, and `Features/` is exercised by the UI tests.
 
 Text scales with the system setting through `@ScaledMetric`, so [`scripts/check_dynamic_type.py`](./scripts/check_dynamic_type.py) fails any `.system(size:)` — or raw `UIFont.systemFont(ofSize:)` — added under `FitCheck/` whose size is a literal or arithmetic rooted in one instead of a `@ScaledMetric` property declared in the same file; the only way past it is a reason on that same line (`// dynamic-type-ok: <why it cannot scale>`), for decoration or a measuring artefact that has no text to scale. A reason sits on the line it excuses rather than in a per-file allowlist, so a screen cannot be exempted quietly — each fixed size has to argue for itself. The check runs in its own `ubuntu-latest` job that the macOS job waits on, so a fixed text size fails the pull request before any simulator work starts. At the default text size the layout is unchanged: a `@ScaledMetric` starts at the value it replaced, so it is the larger settings that grow, not the baseline design.
 
@@ -256,3 +256,9 @@ This repo uses [gitleaks](https://github.com/gitleaks/gitleaks) to catch API key
 * **CI check:** the scan also runs automatically via the [gitleaks GitHub Action](.github/workflows/gitleaks.yml) on every pull request and on every push to `main` — one scan per change — so secrets are caught even if the local hook is skipped.
 
 Config lives in [`.gitleaks.toml`](.gitleaks.toml); add allowlist entries there for confirmed false positives.
+
+---
+
+### 📄 Licence
+
+All rights reserved — the source is publicly readable and is **not** licensed for reuse, modification or redistribution. See [`LICENSE`](LICENSE). The demo photographs, restored locally and never committed, stay under Unsplash's licence; third-party code and assets keep the licences they ship with.

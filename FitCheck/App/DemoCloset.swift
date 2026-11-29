@@ -21,9 +21,33 @@ import SwiftData
 /// move because the screenshots want a fuller closet.
 enum DemoCloset {
 
+    /// What a seeding pass did, so the caller can tell an empty demo closet
+    /// from an absent one. Silence was the old answer, and it read as a bug in
+    /// the screenshot run rather than as a folder that never reached the bundle.
+    enum Outcome: Equatable {
+        case seeded(garments: Int)
+        /// `Mocks/` is not in this build — the folder is local-only.
+        case assetsUnavailable
+    }
+
     /// Where the folder reference lands inside the app bundle.
     private static let folder = "Mocks"
     private static let garmentsFolder = "Mocks/Garments"
+
+    /// Whether the demo wardrobe reached the bundle at all. The folder is
+    /// local-only, so a tree without it builds and runs — it just has no
+    /// closet to seed, and this is how a caller finds that out before asking.
+    static var isBundled: Bool {
+        catalogueURL != nil
+    }
+
+    /// The catalogue's own location, resolved once so `isBundled` and the
+    /// loader cannot disagree about what "present" means.
+    private static var catalogueURL: URL? {
+        Bundle.main.url(
+            forResource: "closet", withExtension: "json", subdirectory: folder
+        )
+    }
 
     /// The shape of `Mocks/closet.json`.
     ///
@@ -63,8 +87,9 @@ enum DemoCloset {
         }
     }
 
-    static func seed(into context: ModelContext) {
-        guard let catalogue else { return }
+    @discardableResult
+    static func seed(into context: ModelContext) -> Outcome {
+        guard let catalogue else { return .assetsUnavailable }
 
         var inserted: [String: ClothingItem] = [:]
 
@@ -103,21 +128,21 @@ enum DemoCloset {
         }
 
         try? context.save()
+
+        return .seeded(garments: catalogue.garments.count)
     }
 
     private static var catalogue: Catalogue? {
-        guard let url = Bundle.main.url(
-            forResource: "closet", withExtension: "json", subdirectory: folder
-        ) else {
-            assertionFailure("\(folder)/closet.json is missing from the bundle")
-            return nil
-        }
+        // Absent is not a failure: the folder is local-only, and `isBundled`
+        // is what the screen reads to say so.
+        guard let url = catalogueURL else { return nil }
 
         do {
             return try JSONDecoder().decode(Catalogue.self, from: Data(contentsOf: url))
         } catch {
             // Loud in debug, silent in release: a malformed catalogue should
-            // stop whoever is editing it, not the person running the app.
+            // stop whoever is editing it, not the person running the app. The
+            // assertion stays — the file is there, so this is a defect.
             assertionFailure("\(folder)/closet.json could not be read: \(error)")
             return nil
         }
