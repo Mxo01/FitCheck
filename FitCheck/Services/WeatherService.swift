@@ -525,3 +525,5 @@ extension WeatherService: CLLocationManagerDelegate {
         }
     }
 }
+
+// Probe marker: this line only exists to trigger CI; never merged.
