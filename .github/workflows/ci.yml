@@ -9,32 +9,48 @@ name: CI
 on:
   pull_request:
     branches: [main]
+    # A docs-only change moves no Swift, so the 100%-on-touched-files coverage
+    # gate has nothing to measure and the run is pure cost.
+    # `scripts/` is deliberately NOT ignored: the gate and its allowlist must
+    # still be evaluated when the tooling that measures coverage changes.
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
 
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  # Pure Python, needs no Xcode, so it costs an ubuntu minute instead of a
+  # macOS one and answers before simulator work starts.
+  dynamic-type:
+    name: Dynamic Type Guard
+    runs-on: ubuntu-latest
+    # A hung guard fails at 5 min instead of billing the 360 min default.
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check Dynamic Type
+        run: |
+          python3 scripts/check_dynamic_type.py --paths FitCheck
+          python3 scripts/check_dynamic_type.py --self-test
+
   tests:
     name: Unit Tests
+    needs: dynamic-type
     # Xcode 26 ships the iOS 26 SDK, which the app's deployment target needs.
-    # macOS runners are billed at 10x on a private repository, hence the
-    # timeout and the single job.
+    # macOS runners are billed at 10x on a private repository.
+    # 12 min against a median 2.3 min / p90 2.8 min: a hang fails at $0.74
+    # instead of billing the full 30 min at $1.86.
     runs-on: macos-26
-    timeout-minutes: 30
+    timeout-minutes: 12
     steps:
       # Full history and tags: the coverage gate diffs against the merge base,
       # which a shallow clone does not carry.
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
-      # The Dynamic Type guard needs no Xcode, so it answers first: a fixed text
-      # size fails the pull request before any simulator work starts.
-      - name: Check Dynamic Type
-        run: |
-          python3 scripts/check_dynamic_type.py --paths FitCheck
-          python3 scripts/check_dynamic_type.py --self-test
 
       - name: Install XcodeGen
         run: brew install xcodegen
