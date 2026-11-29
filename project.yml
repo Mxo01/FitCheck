@@ -33,8 +33,13 @@ targets:
       # A folder reference, not a group: the loader asks for
       # `Mocks/Garments/<asset>.png` by subdirectory, which only works if the
       # structure survives into the bundle. Read solely under `-seedDemo`.
+      #
+      # Optional because the folder is local-only data, not source: a checkout
+      # without it still has to generate and build, and the app says the demo
+      # closet is unavailable instead of failing the generator.
       - path: Mocks
         type: folder
+        optional: true
     info:
       path: FitCheck/Info.plist
       properties:
