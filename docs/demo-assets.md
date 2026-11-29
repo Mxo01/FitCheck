@@ -13,7 +13,7 @@ Nothing here is read on a normal launch, and none of it is user data: it exists 
 - `closet.json` — the catalogue: 39 garments across all ten categories, plus four saved looks that reference garments by name.
 - `Garments/` — one transparent PNG per garment, named by the catalogue's `asset` field, 400 px on its long side.
 
-The folder is read as a folder reference, so its structure survives into the app bundle and `Bundle.main.url(forResource:subdirectory:)` can find it. That reference is optional: it is only meaningful once the folder has been restored.
+A `postBuildScripts` phase in `project.yml` copies the folder into the app bundle when it is present, so its structure survives and `Bundle.main.url(forResource:subdirectory:)` can find it; when the folder is absent the same phase removes any stale copy and the launch reports the demo closet as unavailable.
 
 ## Why it is not committed
 
@@ -96,10 +96,10 @@ This table plus the cut-out steps below is what rebuilds `Mocks/`: one row per g
 
 5. **Rebuild `closet.json`.** One object per row, with the fields and values above. `asset` must match the PNG's filename, and each saved look references garments by `name`, so both have to be reproduced exactly or the look points at nothing.
 
-6. **Regenerate the project**, so the restored folder is picked up again:
+6. **Rebuild the app** — `⌘R` in Xcode, or the `xcodebuild` command below. The build copies the restored folder into the bundle, so no project change is needed:
 
    ```bash
-   xcodegen generate
+   xcodebuild -project FitCheck.xcodeproj -scheme FitCheck -destination 'generic/platform=iOS Simulator' build
    ```
 
 7. **Launch with the flag.** The closet fills on an empty store only — a second `-seedDemo` launch adds nothing, so delete the app to seed again:

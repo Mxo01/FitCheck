@@ -133,7 +133,7 @@ xcrun simctl launch booted com.mxo01.FitCheck -uiTesting -seedDemo
 
 The folder is **not tracked**: it is local-only, restored from [`docs/demo-assets.md`](docs/demo-assets.md), and a `-seedDemo` launch without it warns instead of crashing.
 
-It is data, not code: [`DemoCloset`](FitCheck/App/DemoCloset.swift) only knows how to decode it, so adding a garment means dropping a PNG in and adding an entry to the JSON. The folder is a *folder reference* in `project.yml`, which is what keeps the subdirectory structure alive inside the bundle for `Bundle.main.url(forResource:subdirectory:)` to find.
+It is data, not code: [`DemoCloset`](FitCheck/App/DemoCloset.swift) only knows how to decode it, so adding a garment means dropping a PNG in and adding an entry to the JSON. A `postBuildScripts` phase in `project.yml` copies the folder into the bundle when it is present — keeping the subdirectory structure alive for `Bundle.main.url(forResource:subdirectory:)` to find — and removes any stale copy when it is not, so a tree without `Mocks/` still builds.
 
 Not to be confused with `-seedCloset`, the five-garment fixture the UI tests assert against down to the item count.
 
